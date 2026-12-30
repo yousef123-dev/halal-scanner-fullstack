@@ -110,7 +110,8 @@ async function offSearchByName(name, brand) {
       best = p;
     }
   }
-  if (!best) return null;
+  /* Never borrow another product's ingredients: require a real name match. */
+  if (!best || bestScore < 4) return null;
   return {
     code: best.code || "",
     name: best.product_name || best.product_name_en || "",
@@ -149,11 +150,11 @@ function parseBing(html, ctx) {
     try { host = new URL(url).hostname; } catch { continue; }
     if (/bing\.com|microsoft\.com|msn\.com/.test(host)) continue;
     const hay = (title + " " + snippet + " " + url).toLowerCase();
-    let score = 0;
-    if (ctx.barcode && hay.includes(ctx.barcode)) score += 5;
-    for (const t of nameToks) if (hay.includes(t)) score += 1;
-    if (ctx.brand && hay.includes(String(ctx.brand).toLowerCase())) score += 2;
-    if (score === 0) continue;
+    const hasBarcode = !!(ctx.barcode && hay.includes(ctx.barcode));
+    const nameHits = nameToks.filter(t => hay.includes(t)).length;
+    if (!hasBarcode && nameHits === 0) continue;
+    let score = (hasBarcode ? 5 : 0) + nameHits * 2;
+    if (ctx.brand && hay.includes(String(ctx.brand).toLowerCase())) score += 1;
     if (seen.has(url)) continue;
     seen.add(url);
     results.push({ title: title || host, url, snippet, source: "Bing", score });
@@ -268,7 +269,15 @@ export default async function handler(req, res) {
   let ingredientText = "";
   let ingredientSourceUrl = "";
   if (!offByName) {
-    for (const r of (bingResults || []).slice(0, 3)) {
+    const nameToks2 = normTokens(name);
+    const strong = (bingResults || []).filter(r => {
+      const hay = (r.title + " " + r.snippet + " " + r.url).toLowerCase();
+      if (barcode && hay.includes(barcode)) return true;
+      const hits = nameToks2.filter(t => hay.includes(t)).length;
+      if (hits >= 2) return true;
+      return hits >= 1 && brand && hay.includes(String(brand).toLowerCase());
+    });
+    for (const r of strong.slice(0, 3)) {
       const txt = await extractIngredientsFromPage(r.url);
       if (txt) {
         ingredientText = txt;
