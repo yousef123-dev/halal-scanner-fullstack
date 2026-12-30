@@ -152,9 +152,23 @@ function renderRecent() {
 /* ============================================================
    Product lookup
    ============================================================ */
+let lookupSeq = 0;
+
+function offIngredientsText(p) {
+  const direct = p.ingredients_text_en || p.ingredients_text || p.ingredients_text_ja || "";
+  if (String(direct).trim()) return String(direct).trim();
+  /* Some products only have the structured ingredients array. */
+  if (Array.isArray(p.ingredients)) {
+    const names = p.ingredients.map(i => i && (i.text || i.id)).filter(Boolean);
+    if (names.length) return names.join(", ");
+  }
+  return "";
+}
+
 async function lookupBarcode(rawCode, opts = {}) {
   const code = String(rawCode || "").replace(/[^\d]/g, "");
   if (!code) { toast("Enter a barcode number first"); return; }
+  const seq = ++lookupSeq;
 
   const slot = $("#scanResult");
   slot.innerHTML = `<div class="loading-card"><span class="spinner"></span> Looking up barcode <b>${esc(code)}</b>…</div>`;
@@ -169,17 +183,17 @@ async function lookupBarcode(rawCode, opts = {}) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 9000);
       const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json` +
-        `?fields=product_name,brands,image_front_small_url,ingredients_text,ingredients_text_en,labels_tags,code`;
+        `?fields=product_name,product_name_en,brands,image_front_small_url,ingredients_text,ingredients_text_en,ingredients_text_ja,ingredients,allergens,labels_tags,code,manufacturing_places`;
       const res = await fetch(url, { signal: controller.signal });
       clearTimeout(timer);
       const data = await res.json();
       if (data && data.status === 1 && data.product) {
         const p = data.product;
         product = {
-          name: p.product_name || (demo && demo.name) || "Unknown product",
+          name: p.product_name_en || p.product_name || (demo && demo.name) || "Unknown product",
           brand: p.brands || (demo && demo.brand) || "",
           image: p.image_front_small_url || "",
-          ingredients: p.ingredients_text_en || p.ingredients_text || (demo && demo.ingredients) || "",
+          ingredients: offIngredientsText(p) || (demo && demo.ingredients) || "",
           labels: p.labels_tags || []
         };
         source = "Open Food Facts";
@@ -194,11 +208,13 @@ async function lookupBarcode(rawCode, opts = {}) {
 
   if (!product) {
     renderNotFound(code);
+    enhanceUnknownProduct({ barcode: code, name: "", brand: "", image: "" }, seq, opts.photo || null);
     return;
   }
 
   const analysis = analyzeIngredients(product.ingredients);
-  renderProductResult({ barcode: code, source, ...product }, analysis, opts.photo || null);
+  const full = { barcode: code, source, ...product };
+  renderProductResult(full, analysis, opts.photo || null);
 
   saveRecent({
     barcode: code,
@@ -207,9 +223,15 @@ async function lookupBarcode(rawCode, opts = {}) {
     verdictLabel: VERDICT_COPY[analysis.verdict].label,
     ts: Date.now()
   });
+
+  /* No ingredient list? Don't stop there — search the web automatically. */
+  if (analysis.verdict === "unknown") {
+    enhanceUnknownProduct(full, seq, opts.photo || null);
+  }
 }
 
 function renderNotFound(code) {
+  const p = { barcode: code, name: "", brand: "" };
   $("#scanResult").innerHTML = `
     <article class="verdict-card unknown">
       <div class="vc-top">
@@ -217,14 +239,16 @@ function renderNotFound(code) {
         <div class="vc-head">
           <span class="badge unknown">Not found</span>
           <h3>No product data for ${esc(code)}</h3>
-          <p class="muted">This barcode isn't in the database (or you're offline).</p>
+          <p class="muted">This barcode isn't in the database (or you're offline). Don't worry — the app will search the web for it.</p>
         </div>
       </div>
-      <p class="vc-summary">You can still check it: type the ingredient list into the ingredient checker below.</p>
+      <p class="vc-summary">You can still check it: use the automatic web search below, open Google / AI search, or paste the ingredient list from the pack.</p>
+      ${fallbackSearchHTML(p)}
       <div class="vc-actions">
         <button class="btn primary" data-act="focus-ingredients">Open ingredient checker</button>
-        <a class="btn ghost" href="https://world.openfoodfacts.org/product/${esc(code)}" target="_blank" rel="noopener">Search online</a>
+        <a class="btn ghost" href="https://world.openfoodfacts.org/product/${esc(code)}" target="_blank" rel="noopener">Open Food Facts page</a>
       </div>
+      <p class="vc-source">Barcode ${esc(code)} not in Open Food Facts yet.</p>
     </article>`;
 }
 
@@ -237,6 +261,109 @@ function hitRow(h) {
       </span>
       <span class="hit-status ${esc(h.status)}">${h.status === "doubtful" ? "?" : h.status === "halal" ? "✓" : "✕"}</span>
     </li>`;
+}
+
+/* ---------- Web-search fallback when the database doesn't know a product ---------- */
+function productSearchLinks(p) {
+  const namePart = [p.brand, p.name].filter(x => x && x !== "Unknown product").join(" ").trim();
+  const code = String(p.barcode || "");
+  const qName = namePart || code;
+  const aiPrompt = `Is "${qName}" (barcode ${code}) halal to eat? List its full ingredients, and flag any pork, gelatin, alcohol, carmine, or doubtful E-numbers. Give a plain GOOD TO EAT / CHECK FIRST / BAD TO EAT verdict.`;
+  return {
+    googleIngredients: "https://www.google.com/search?q=" + encodeURIComponent(qName + " " + code + " ingredients"),
+    googleHalal: "https://www.google.com/search?q=" + encodeURIComponent(qName + " halal certificate ingredients"),
+    bing: "https://www.bing.com/search?q=" + encodeURIComponent(qName + " " + code + " ingredients"),
+    duck: "https://duckduckgo.com/?q=" + encodeURIComponent(qName + " " + code + " ingredients"),
+    amazon: "https://www.amazon.co.jp/s?k=" + encodeURIComponent(code || qName),
+    rakuten: "https://search.rakuten.co.jp/search/mall/" + encodeURIComponent(code || qName) + "/",
+    perplexity: "https://www.perplexity.ai/search?q=" + encodeURIComponent(aiPrompt),
+    chatgpt: "https://chatgpt.com/?q=" + encodeURIComponent(aiPrompt)
+  };
+}
+
+function webSearchButtonsHTML(p) {
+  const l = productSearchLinks(p);
+  return `<div class="web-search-grid">
+    <a class="btn ghost web-btn" href="${l.googleIngredients}" target="_blank" rel="noopener">🔍 Google: ingredients</a>
+    <a class="btn ghost web-btn" href="${l.googleHalal}" target="_blank" rel="noopener">🕌 Google: halal?</a>
+    <a class="btn ghost web-btn" href="${l.amazon}" target="_blank" rel="noopener">🛒 Amazon (barcode)</a>
+    <a class="btn ghost web-btn" href="${l.rakuten}" target="_blank" rel="noopener">🛍️ Rakuten (barcode)</a>
+    <a class="btn ghost web-btn" href="${l.perplexity}" target="_blank" rel="noopener">🤖 Ask Perplexity AI</a>
+    <a class="btn ghost web-btn" href="${l.chatgpt}" target="_blank" rel="noopener">🤖 Ask ChatGPT</a>
+    <a class="btn ghost web-btn" href="${l.bing}" target="_blank" rel="noopener">Bing search</a>
+    <a class="btn ghost web-btn" href="${l.duck}" target="_blank" rel="noopener">DuckDuckGo</a>
+  </div>`;
+}
+
+function pasteIngredientsHTML(p) {
+  return `<details class="ingredients-box paste-box">
+    <summary>📋 Found the ingredients on Google or on the pack? Paste them and check instantly</summary>
+    <textarea id="pasteIngredients" rows="4" placeholder="Paste the ingredient list here… e.g. Whey protein isolate, cocoa powder, sunflower lecithin, sucralose…"></textarea>
+    <div class="vc-actions" style="margin-top:10px">
+      <button class="btn primary" data-act="check-paste" data-code="${esc(p.barcode || "")}" data-pname="${esc(p.name || "")}">Check these ingredients</button>
+    </div>
+    <div id="pasteResult"></div>
+  </details>`;
+}
+
+function fallbackSearchHTML(p) {
+  return `
+    <div class="clean-box warn">No ingredient list was available, so this product can't be verified yet. The app is searching the web for it now — you can also tap Google / AI below, or paste the ingredients from the pack.</div>
+    <div class="block-title">🔍 Search the web for this product</div>
+    ${webSearchButtonsHTML(p)}
+    <div id="webSearchSlot" data-barcode="${esc(p.barcode || "")}">
+      <div class="loading-card web-loading"><span class="spinner"></span> Searching the web automatically for ingredients…</div>
+    </div>
+    ${pasteIngredientsHTML(p)}`;
+}
+
+function webResultsHTML(data) {
+  const list = (data && data.results) || [];
+  if (!list.length) {
+    return `<p class="tiny web-note">No web results were found automatically. Tap “Google: ingredients” above, or paste the ingredients from the pack below.</p>`;
+  }
+  return `<div class="block-title" style="margin-top:14px">🌐 Web results for this product</div>
+  <ul class="web-results">${list.slice(0, 5).map(r => {
+    let host = "";
+    try { host = new URL(r.url).hostname; } catch { /* ignore */ }
+    return `<li><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title || r.url)}</a>${r.snippet ? `<p>${esc(r.snippet)}</p>` : ""}<small>${esc(host)}</small></li>`;
+  }).join("")}</ul>
+  <p class="tiny web-note">Open a result and copy its ingredient list into the box below — the checker will judge it instantly.</p>`;
+}
+
+async function enhanceUnknownProduct(p, seq, photo) {
+  const slot = $("#webSearchSlot");
+  if (!slot) return;
+  try {
+    const qs = new URLSearchParams({ barcode: p.barcode || "", name: p.name || "", brand: p.brand || "" }).toString();
+    const res = await fetch("/api/product-search?" + qs, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("search api " + res.status);
+    const data = await res.json();
+    if (seq !== lookupSeq || !$("#webSearchSlot")) return;
+
+    const found = (data.offByName && data.offByName.ingredients) || data.ingredientText || "";
+    if (String(found).trim()) {
+      const analysis = analyzeIngredients(found);
+      const merged = {
+        ...p,
+        name: p.name && p.name !== "Unknown product" ? p.name : ((data.offByName && data.offByName.name) || p.name || "Unknown product"),
+        ingredients: String(found).trim(),
+        source: data.offByName ? "Web search — Open Food Facts (by name)" : "Web search — product page",
+        webFound: true,
+        webSourceUrl: data.ingredientSourceUrl || (data.offByName && data.offByName.url) || ""
+      };
+      renderProductResult(merged, analysis, photo || null);
+      saveRecent({ barcode: merged.barcode, name: merged.name, verdict: analysis.verdict, verdictLabel: VERDICT_COPY[analysis.verdict].label, ts: Date.now() });
+      toast("Ingredients found on the web — please verify on the pack");
+      return;
+    }
+    $("#webSearchSlot").innerHTML = webResultsHTML(data);
+  } catch (e) {
+    const s2 = $("#webSearchSlot");
+    if (s2 && seq === lookupSeq) {
+      s2.innerHTML = `<p class="tiny web-note">Automatic web search runs on the live deployed site. Use the Google / AI buttons above — they search for you — or paste the ingredients from the pack below.</p>`;
+    }
+  }
 }
 
 function renderProductResult(p, analysis, photo = null) {
@@ -266,9 +393,13 @@ function renderProductResult(p, analysis, photo = null) {
 
       <p class="vc-summary"><strong>${esc(copy.short)}.</strong> ${esc(copy.desc)}</p>
 
-      ${analysis.verdict === "unknown" ? `
-        <div class="clean-box warn">No ingredient list was available, so this product can't be verified. Use the ingredient checker below.</div>
-      ` : hits.length ? `
+      ${p.webFound ? `<div class="clean-box warn">🔎 These ingredients were found by web search${p.webSourceUrl ? ` (<a href="${esc(p.webSourceUrl)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">source</a>)` : ""}. Always verify them against the label on the pack.</div>` : ""}
+
+      ${analysis.verdict === "unknown" ? (
+        p.webFound
+          ? `${pasteIngredientsHTML(p)}`
+          : fallbackSearchHTML(p)
+      ) : hits.length ? `
         <div class="block-title">Flagged ingredients</div>
         <ul class="hit-list">${hits.map(hitRow).join("")}</ul>` :
         `<div class="clean-box">✓ No haram or doubtful ingredients in this list.</div>`}
@@ -1354,6 +1485,33 @@ function onGlobalClick(e) {
     $("#imageName").hidden = true;
     $("#imageResult").innerHTML = "";
     $("#imageCheckCard").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (a === "check-paste") {
+    const ta = $("#pasteIngredients");
+    const out = $("#pasteResult");
+    const text = ta ? ta.value.trim() : "";
+    if (!text) { toast("Paste the ingredients first"); return; }
+    const analysis = analyzeIngredients(text);
+    const pCopy = VERDICT_COPY[analysis.verdict];
+    const pPlain = PLAIN_FOOD[analysis.verdict];
+    const pHits = analysis.hits.filter(h => h.status !== "halal");
+    if (out) {
+      out.innerHTML = `
+        <div class="plain-verdict ${analysis.verdict}" style="margin-top:14px">
+          <span class="pv-emoji">${pPlain.emoji}</span>
+          <span class="pv-copy"><b>${pPlain.title}</b><small>${pPlain.sub}</small></span>
+        </div>
+        <p class="vc-summary" style="margin-top:10px"><strong>${esc(pCopy.short)}.</strong> ${esc(pCopy.desc)}</p>
+        ${pHits.length ? `<div class="block-title">Flagged ingredients</div><ul class="hit-list">${pHits.map(hitRow).join("")}</ul>` : `<div class="clean-box">✓ Nothing haram or doubtful in this list.</div>`}`;
+    }
+    const pCode = act.dataset.code || "";
+    const pName = act.dataset.pname || "Unknown product";
+    if (pCode) {
+      saveRecent({ barcode: pCode, name: pName, verdict: analysis.verdict, verdictLabel: pCopy.label, ts: Date.now() });
+      const inp = $("#barcodeInput");
+      if (inp && !inp.value) inp.value = pCode;
+    }
+    toast("Ingredients checked");
   }
 }
 

@@ -798,6 +798,23 @@ select:focus { border-color: rgba(46, 224, 138, .6); }
   color: #ffd08a;
 }
 
+/* ---------- Web-search fallback (unknown product) ---------- */
+.web-search-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.web-btn { flex: 1 1 42%; justify-content: center; text-align: center; }
+.web-loading { margin-top: 12px; }
+.web-note { margin-top: 10px; }
+.web-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.web-results li {
+  background: rgba(0, 0, 0, .18);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.web-results a { color: #8ff5bd; font-weight: 600; font-size: .88rem; overflow-wrap: anywhere; }
+.web-results p { margin: 6px 0 2px; font-size: .8rem; color: #c3d8cd; overflow-wrap: anywhere; }
+.web-results small { font-size: .68rem; color: var(--muted); }
+.paste-box textarea { width: 100%; margin-top: 12px; box-sizing: border-box; }
+
 /* ---------- Tab bar ---------- */
 .tabbar {
   position: fixed;

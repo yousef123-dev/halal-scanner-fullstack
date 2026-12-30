@@ -1,0 +1,293 @@
+/* ============================================================
+   Product web-search fallback API
+   Used when a barcode has no ingredient list in Open Food Facts.
+   Tries: (1) Open Food Facts search by product name,
+          (2) Bing web search,
+          (3) ingredient text extracted from top result pages.
+   Always returns JSON (200) with whatever was found, so the
+   front-end can fall back to Google/AI links gracefully.
+   ============================================================ */
+
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+
+function decodeEntities(s) {
+  return String(s || "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => {
+      try { return String.fromCharCode(+n); } catch { return " "; }
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => {
+      try { return String.fromCharCode(parseInt(n, 16)); } catch { return " "; }
+    });
+}
+
+function stripTags(html) {
+  return decodeEntities(
+    String(html || "")
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+  ).replace(/\s+/g, " ").trim();
+}
+
+function norm(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function normTokens(s) {
+  return norm(s).split(" ").filter(w => w.length > 2);
+}
+
+async function fetchText(url, ms = 6000, extraHeaders = {}) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, {
+      signal: ctl.signal,
+      redirect: "follow",
+      headers: {
+        "User-Agent": UA,
+        Accept: "text/html,application/json;q=0.9,*/*;q=0.5",
+        ...extraHeaders,
+      },
+    });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function fetchJson(url, ms = 7000) {
+  const res = await fetchText(url, ms, { Accept: "application/json" });
+  if (!res.ok) throw new Error("http " + res.status);
+  return res.json();
+}
+
+function offIng(p) {
+  const d = p.ingredients_text_en || p.ingredients_text || p.ingredients_text_ja || "";
+  if (String(d).trim()) return String(d).trim();
+  if (Array.isArray(p.ingredients)) {
+    const n = p.ingredients.map(i => i && (i.text || i.id)).filter(Boolean);
+    if (n.length) return n.join(", ");
+  }
+  return "";
+}
+
+async function offSearchByName(name, brand) {
+  const terms = [brand, name].filter(Boolean).join(" ").trim();
+  if (!terms) return null;
+  const url =
+    "https://world.openfoodfacts.org/api/v2/search?search_terms=" +
+    encodeURIComponent(terms) +
+    "&page_size=8&fields=code,product_name,product_name_en,brands,ingredients_text,ingredients_text_en,ingredients_text_ja,ingredients";
+  let data;
+  try {
+    data = await fetchJson(url, 7000);
+  } catch {
+    return null;
+  }
+  const products = data.products || data.hits || [];
+  const nameTokens = new Set(normTokens(name));
+  const brandNorm = norm(brand);
+  const nameNorm = norm(name);
+  let best = null;
+  let bestScore = -1;
+  for (const p of products || []) {
+    if (!offIng(p)) continue;
+    const pn = norm(p.product_name_en || p.product_name);
+    let score = 0;
+    for (const t of nameTokens) if (pn.includes(t)) score += 2;
+    if (brandNorm && norm(p.brands).includes(brandNorm)) score += 2;
+    if (pn && nameNorm && (pn.includes(nameNorm) || nameNorm.includes(pn))) score += 5;
+    if (score > bestScore) {
+      bestScore = score;
+      best = p;
+    }
+  }
+  if (!best) return null;
+  return {
+    code: best.code || "",
+    name: best.product_name || best.product_name_en || "",
+    ingredients: offIng(best),
+    url: "https://world.openfoodfacts.org/product/" + (best.code || ""),
+  };
+}
+
+function decodeBingHref(href) {
+  try {
+    const m = href.match(/[?&]u=a1([^&]+)/);
+    if (m) {
+      let b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      const out = Buffer.from(b64, "base64").toString("utf8");
+      if (/^https?:\/\//.test(out)) return out;
+    }
+  } catch { /* fall through */ }
+  return href;
+}
+
+function parseBing(html, ctx) {
+  const results = [];
+  const seen = new Set();
+  const blocks = String(html || "").match(/<li class="b_algo"[\s\S]*?<\/li>/gi) || [];
+  const nameToks = normTokens(ctx.name);
+  for (const b of blocks) {
+    const am = b.match(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    if (!am) continue;
+    const url = decodeBingHref(decodeEntities(am[1]));
+    const title = stripTags(am[2]);
+    const pm = b.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+    const snippet = pm ? stripTags(pm[1]) : "";
+    if (!/^https?:\/\//.test(url)) continue;
+    let host = "";
+    try { host = new URL(url).hostname; } catch { continue; }
+    if (/bing\.com|microsoft\.com|msn\.com/.test(host)) continue;
+    const hay = (title + " " + snippet + " " + url).toLowerCase();
+    let score = 0;
+    if (ctx.barcode && hay.includes(ctx.barcode)) score += 5;
+    for (const t of nameToks) if (hay.includes(t)) score += 1;
+    if (ctx.brand && hay.includes(String(ctx.brand).toLowerCase())) score += 2;
+    if (score === 0) continue;
+    if (seen.has(url)) continue;
+    seen.add(url);
+    results.push({ title: title || host, url, snippet, source: "Bing", score });
+  }
+  results.sort((a, b2) => b2.score - a.score);
+  return results.slice(0, 6).map(({ score, ...r }) => r);
+}
+
+async function bingSearch(query, ctx) {
+  const url = "https://www.bing.com/search?q=" + encodeURIComponent(query) + "&count=8";
+  try {
+    const res = await fetchText(url, 6000);
+    if (!res.ok) return [];
+    const html = await res.text();
+    return parseBing(html, ctx);
+  } catch {
+    return [];
+  }
+}
+
+function isPublicUrl(u) {
+  try {
+    const x = new URL(u);
+    if (!/^https?:$/.test(x.protocol)) return false;
+    const h = x.hostname.toLowerCase();
+    if (!h || h === "localhost" || h.endsWith(".local")) return false;
+    if (h.includes(":")) return false; // block IP-literal / IPv6 hosts
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
+      const p = h.split(".").map(Number);
+      if (p[0] === 127 || p[0] === 10 || p[0] === 0) return false;
+      if (p[0] === 192 && p[1] === 168) return false;
+      if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return false;
+      if (p[0] === 169 && p[1] === 254) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function extractIngredientsFromPage(url) {
+  if (!isPublicUrl(url)) return "";
+  try {
+    const res = await fetchText(url, 6000);
+    if (!res.ok) return "";
+    if (!isPublicUrl(res.url || url)) return "";
+    const ct = res.headers.get("content-type") || "";
+    if (!/html|text/.test(ct)) return "";
+    const len = +(res.headers.get("content-length") || 0);
+    if (len > 2000000) return "";
+    const html = await res.text();
+    const text = stripTags(html).slice(0, 160000);
+    const markers = [/原材料名/, /原材料\s*[:：]/, /ingredients?\s*[:：]/i, /成分\s*[:：]/];
+    for (const re of markers) {
+      const m = text.match(re);
+      if (!m) continue;
+      const chunk = text.slice(m.index, m.index + 1600).trim();
+      if (/[,、]/.test(chunk) && /(protein|whey|cocoa|lecithin|sugar|milk|soy|oil|flavour|flavor|ホエイ|カカオ|大豆|乳|レシチン|砂糖|油)/i.test(chunk)) {
+        return chunk;
+      }
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+export default async function handler(req, res) {
+  if (req.method !== "GET") {
+    res.status(405).json({ ok: false, error: "GET only" });
+    return;
+  }
+  const barcode = String(req.query.barcode || "").replace(/[^\d]/g, "");
+  const name = String(req.query.name || "").slice(0, 140).trim();
+  const brand = String(req.query.brand || "").slice(0, 80).trim();
+  if (barcode && (barcode.length < 8 || barcode.length > 14)) {
+    res.status(400).json({ ok: false, error: "Invalid barcode" });
+    return;
+  }
+  if (!barcode && !name) {
+    res.status(400).json({ ok: false, error: "barcode or name required" });
+    return;
+  }
+
+  res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+
+  const core = [brand, name].filter(Boolean).join(" ").trim() || barcode;
+  const queries = [];
+  if (barcode) queries.push(barcode + " ingredients");
+  queries.push(core + " ingredients halal");
+  queries.push(core + " 原材料");
+  const uniqQueries = [...new Set(queries)];
+  const ctx = { barcode, name, brand };
+
+  const [offByName, bingResults] = await Promise.all([
+    offSearchByName(name || core, brand).catch(() => null),
+    Promise.allSettled(uniqQueries.map(q => bingSearch(q, ctx))).then(settled => {
+      const out = [];
+      const seen = new Set();
+      for (const s of settled) {
+        if (s.status !== "fulfilled") continue;
+        for (const r of s.value) {
+          if (seen.has(r.url)) continue;
+          seen.add(r.url);
+          out.push(r);
+        }
+      }
+      return out.slice(0, 6);
+    }),
+  ]);
+
+  let ingredientText = "";
+  let ingredientSourceUrl = "";
+  if (!offByName) {
+    for (const r of (bingResults || []).slice(0, 3)) {
+      const txt = await extractIngredientsFromPage(r.url);
+      if (txt) {
+        ingredientText = txt;
+        ingredientSourceUrl = r.url;
+        break;
+      }
+    }
+  }
+
+  res.status(200).json({
+    ok: true,
+    barcode,
+    name,
+    brand,
+    offByName: offByName || null,
+    ingredientText,
+    ingredientSourceUrl,
+    results: bingResults || [],
+    queries: uniqQueries,
+    searchedAt: new Date().toISOString(),
+  });
+}
