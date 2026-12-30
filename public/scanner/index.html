@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07130f">
+  <meta name="description" content="Halal Scanner — scan food barcodes, check ingredients and automatically screen videos for haram content.">
+  <title>Halal Scanner &amp; Halal Videos</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HalalScan">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- ===== Header ===== -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">
+          <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+            <path d="M21.5 3.5a12.5 12.5 0 1 0 7 22.6A14.5 14.5 0 1 1 21.5 3.5z" fill="currentColor"/>
+            <path d="M23.6 8.2l1.1 2.5 2.7.3-2 1.8.5 2.7-2.3-1.4-2.4 1.3.6-2.7-2-1.9 2.7-.2z" fill="currentColor" opacity=".9"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1>Halal Scanner</h1>
+          <p>Food &amp; video checker · حلال</p>
+        </div>
+      </div>
+      <span class="net-pill" id="netPill">Online</span>
+    </header>
+
+    <main>
+      <!-- ============== SCAN ============== -->
+      <section class="view active" id="view-scan">
+        <div class="page-intro">
+          <h2>Scan a product</h2>
+          <p>Point your camera at the barcode and tap <b>Take photo</b> (or let it scan automatically). The app checks the ingredients and tells you plainly: <b>good to eat</b> or <b>bad to eat</b>.</p>
+        </div>
+
+        <div class="camera-card" id="cameraCard">
+          <video id="cam" playsinline muted autoplay></video>
+          <div class="scan-frame" aria-hidden="true">
+            <span class="corner tl"></span><span class="corner tr"></span>
+            <span class="corner bl"></span><span class="corner br"></span>
+            <span class="laser"></span>
+          </div>
+          <div class="cam-empty" id="camEmpty">
+            <div class="cam-icon">📷</div>
+            <p>Camera is off</p>
+            <button class="btn primary" id="btnStartCam">Start camera</button>
+            <p class="tiny">Then tap <b>Take photo</b> to check a product. Works on phones, tablets, laptops and desktops.</p>
+          </div>
+          <div class="cam-hud" id="camHud" hidden>
+            <span class="live-dot"></span> Scanning barcode…
+            <button class="btn primary small" id="btnSnap">📸 Take photo</button>
+            <button class="btn ghost small" id="btnStopCam">Stop</button>
+          </div>
+        </div>
+
+        <!-- Manual barcode -->
+        <div class="panel" id="manualPanel">
+          <button class="panel-toggle" data-target="manualBar" aria-expanded="false">
+            <span>⌨️ Enter barcode manually</span><span class="chev">▾</span>
+          </button>
+          <div class="panel-body" id="manualBar" hidden>
+            <div class="row">
+              <input id="barcodeInput" type="text" inputmode="numeric" autocomplete="off"
+                     placeholder="e.g. 5449000000996" aria-label="Barcode number">
+              <button id="btnBarcodeGo" class="btn primary">Check</button>
+            </div>
+            <div class="chips" id="demoChips"></div>
+            <p class="tiny">Barcodes are looked up on Open Food Facts when you're online, or in the built-in demo database when offline.</p>
+          </div>
+        </div>
+
+        <!-- Ingredients -->
+        <div class="panel" id="ingredientPanel">
+          <button class="panel-toggle" data-target="ingredientBody" aria-expanded="false">
+            <span>🧪 Check an ingredient list</span><span class="chev">▾</span>
+          </button>
+          <div class="panel-body" id="ingredientBody" hidden>
+            <textarea id="ingredientText" rows="4" placeholder="Paste the ingredients here, e.g. sugar, palm oil, emulsifier (E471), gelatin, natural flavouring…"></textarea>
+            <div class="chips" id="ingredientSamples"></div>
+            <button id="btnIngredientCheck" class="btn primary wide">Analyse ingredients</button>
+            <div id="ingredientResult" class="result-slot" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div id="scanResult" class="result-slot" aria-live="polite"></div>
+
+        <div class="section-head">
+          <h3>Recent scans</h3>
+          <button class="link-btn" id="btnClearRecent">Clear</button>
+        </div>
+        <div id="recentList" class="recent-list"></div>
+      </section>
+
+      <!-- ============== VIDEOS ============== -->
+      <section class="view" id="view-videos">
+        <div class="page-intro">
+          <h2>Halal video &amp; image screening</h2>
+          <p>Paste a link, check a picture, or scan a saved video. The app screens the text automatically and checks frames for private parts and skin exposure — nobody has to watch it first.</p>
+        </div>
+
+        <div class="card form-card">
+          <label class="field-label" for="videoUrl">Video link (optional)</label>
+          <input id="videoUrl" type="url" placeholder="https://youtube.com/watch?v=…" autocomplete="off">
+          <label class="field-label" for="videoText">Title / description / tags (optional)</label>
+          <textarea id="videoText" rows="3" placeholder="Paste the video title, description or hashtags here…"></textarea>
+          <div class="row">
+            <button id="btnScreenVideo" class="btn primary grow">Screen video</button>
+            <button id="btnOpenYt" class="btn ghost">Open</button>
+          </div>
+        </div>
+
+        <div id="videoResult" class="result-slot" aria-live="polite"></div>
+
+        <div class="card form-card" id="checkSettingsCard">
+          <h3 class="card-title">Check settings</h3>
+          <p class="tiny">These settings apply to the image check and the video check below.</p>
+
+          <div class="field-row">
+            <label class="field-label" for="awrahSensitivity">Sensitivity</label>
+            <select id="awrahSensitivity" aria-label="Skin exposure sensitivity">
+              <option value="relaxed">Relaxed</option>
+              <option value="balanced" selected>Balanced</option>
+              <option value="strict">Strict</option>
+            </select>
+          </div>
+
+          <label class="switch-row">
+            <input type="checkbox" id="deepAi" checked>
+            <span class="switch" aria-hidden="true"></span>
+            <span class="switch-text">
+              <b>AI private-parts check</b>
+              <span class="tiny">Finds nudity and exposed private parts inside images and video frames. The first run downloads a ~5&nbsp;MB model once; scanning itself is local and private.</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="card form-card" id="imageCheckCard">
+          <h3 class="card-title">🖼️ Image check — haram or halal?</h3>
+          <p class="tiny">Not sure if a picture is haram to look at? Choose it here. The app checks for exposed private parts and skin, then gives a plain answer. <b>Everything stays on your device — nothing is uploaded.</b></p>
+
+          <label class="file-drop" id="imageDrop">
+            <input type="file" id="imageFile" accept="image/*" hidden>
+            <span class="fd-icon">🖼️</span>
+            <span class="fd-title">Choose an image</span>
+            <span class="fd-sub">JPG · PNG · WebP · from your device or camera</span>
+          </label>
+          <p class="file-name" id="imageName" hidden></p>
+
+          <div class="scan-progress" id="imageProgress" hidden>
+            <div class="progress-track"><div class="progress-fill" id="imageBar"></div></div>
+            <span class="progress-label" id="imageLabel">Analysing…</span>
+          </div>
+
+          <div id="imageResult" class="result-slot" aria-live="polite"></div>
+        </div>
+
+        <div class="card form-card" id="frameCheckCard">
+          <h3 class="card-title">Awrah check — video file</h3>
+          <p class="tiny">Choose a saved video. It is scanned frame by frame for skin exposure and — with the AI check on — for exposed private parts. <b>Everything is analysed on your device, nothing is uploaded.</b></p>
+
+          <label class="file-drop" id="fileDrop">
+            <input type="file" id="videoFile" accept="video/*" hidden>
+            <span class="fd-icon">🎞️</span>
+            <span class="fd-title">Choose a video</span>
+            <span class="fd-sub">MP4 · WebM · MOV</span>
+          </label>
+          <p class="file-name" id="fileName" hidden></p>
+
+          <div class="scan-progress" id="scanProgress" hidden>
+            <div class="progress-track"><div class="progress-fill" id="scanBar"></div></div>
+            <span class="progress-label" id="scanLabel">Analysing…</span>
+          </div>
+
+          <div id="frameResult" class="result-slot" aria-live="polite"></div>
+        </div>
+
+        <div class="info-card">
+          <h3>How the automatic check works</h3>
+          <ul class="ticks">
+            <li>The app reads the video title, channel name, description and tags.</li>
+            <li>It scores them against haram categories: music &amp; dance, immodesty, alcohol &amp; drugs, gambling, violence, occult, immorality and anti-Islamic content.</li>
+            <li>Halal signals (Qur'an, lecture, nasheed, kids, documentary…) lower the risk score.</li>
+            <li><b>Awrah check:</b> a video or photo you choose is scanned frame by frame for exposed skin on the torso and lower body, using the sensitivity you pick. Everything stays on your device.</li>
+            <li><b>AI private-parts check:</b> with the switch on, an on-device AI model (NSFWJS) inspects every sampled frame for nudity and exposed private parts. If it finds them, the result is marked <b>haram</b>. The model downloads once (~5 MB) and then runs locally.</li>
+            <li><b>YouTube links:</b> a browser can't download YouTube footage, so for those we screen the title, the thumbnail (including the AI nudity check) automatically. To scan the real frames, save the clip with a downloader and check the file below.</li>
+            <li><b>Honest limit:</b> the checks are automated. Text can't see the footage, and the frame scan can't understand context (beach, close-ups, clothing style). Use them as a first filter, not a guarantee.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============== LIBRARY ============== -->
+      <section class="view" id="view-library">
+        <div class="page-intro">
+          <h2>Halal video library</h2>
+          <p>Curated categories that open safe, Islamic YouTube results — Qur'an, lectures, nasheed, kids and more.</p>
+        </div>
+        <div class="library-grid" id="libraryGrid"></div>
+        <p class="tiny center">Links open YouTube search results in a new tab. Channels are not affiliated with this app.</p>
+      </section>
+
+      <!-- ============== GUIDE ============== -->
+      <section class="view" id="view-guide">
+        <div class="page-intro">
+          <h2>Halal guide &amp; E-numbers</h2>
+          <p>Search the E-number dictionary and learn what to look out for on a label.</p>
+        </div>
+
+        <div class="card form-card">
+          <input id="dictSearch" type="search" placeholder="Search E-number or ingredient…" autocomplete="off" aria-label="Search E-numbers">
+          <div class="chips" id="dictFilters">
+            <button class="chip-filter active" data-filter="all">All</button>
+            <button class="chip-filter" data-filter="halal">Halal</button>
+            <button class="chip-filter" data-filter="doubtful">Doubtful</button>
+            <button class="chip-filter" data-filter="haram">Haram</button>
+          </div>
+        </div>
+
+        <div class="dict-list" id="dictList"></div>
+
+        <div class="accordion">
+          <details open>
+            <summary>What do “good to eat” and “bad to eat” mean?</summary>
+            <div class="acc-body">
+              <p>When you take a photo of a product, the app reads the barcode, looks up the ingredients and gives a plain answer:</p>
+              <ul class="ticks">
+                <li><b>✅ Good to eat</b> — no haram or doubtful ingredient was found in the list.</li>
+                <li><b>⚠️ Check first</b> — mashbooh: an ingredient may be haram depending on its source. Look for a halal certificate.</li>
+                <li><b>🚫 Bad to eat</b> — a clearly haram ingredient was found (pork, alcohol, carmine, etc.). Do not eat it.</li>
+                <li><b>❓ Can't tell yet</b> — no ingredient list was found; type the ingredients in the checker.</li>
+              </ul>
+            </div>
+          </details>
+          <details>
+            <summary>What happens if a video is haram?</summary>
+            <div class="acc-body">
+              <p>The app shows a red <b>“BAD VIDEO — DON'T OPEN”</b> card and <b>hides the YouTube link</b>, so you can't tap through to it. The browser can't physically lock another website, but the app never gives you a clickable link to a video it judged haram.</p>
+              <ul class="ticks">
+                <li>Haram signals in the title, description or tags → bad video.</li>
+                <li>Private parts / nudity found by the AI check → bad video.</li>
+                <li>Suggestive but not explicit → “check before opening”.</li>
+              </ul>
+            </div>
+          </details>
+          <details>
+            <summary>How do I check if a picture is haram to look at?</summary>
+            <div class="acc-body">
+              <p>Open <b>Videos</b> → <b>Image check</b> and choose the picture. The app:</p>
+              <ul class="ticks">
+                <li>runs the AI private-parts model on it,</li>
+                <li>checks the torso and lower body for high skin exposure,</li>
+                <li>and shows a plain answer: <b>BAD IMAGE — HARAM TO LOOK</b>, <b>CHECK FIRST</b>, or <b>OK IMAGE — NO EXPOSURE FOUND</b>.</li>
+              </ul>
+              <p>It only judges modesty (awrah). It cannot judge other haram content, and it is an automated estimate — if you are still unsure, avoid the image.</p>
+            </div>
+          </details>
+          <details>
+            <summary>What does “no haram detected” mean?</summary>
+            <div class="acc-body">
+              <p>It means the automatic check found no haram ingredient, keyword or skin-exposure signal <b>in what it could read</b>. It does not mean the product or video is guaranteed halal:</p>
+              <ul class="ticks">
+                <li>For food, the ingredient list can be incomplete, translated badly, or hide sources behind words like “natural flavouring”.</li>
+                <li>For videos, only the title, description and thumbnail are read automatically. The footage itself is checked only when you run the awrah check on a saved file.</li>
+                <li>Always confirm food with a trusted halal certificate, and use the frame check for modesty.</li>
+              </ul>
+            </div>
+          </details>
+          <details>
+            <summary>How does the app know a private part is exposed?</summary>
+            <div class="acc-body">
+              <p>With the <b>AI private-parts check</b> on, every sampled frame is passed through a neural network (NSFWJS / MobileNetV2) that was trained to recognise nudity and explicit content. It returns a confidence score for <i>explicit nudity</i> and for <i>suggestive</i> content.</p>
+              <ul class="ticks">
+                <li><b>Explicit nudity detected</b> → the result is marked haram.</li>
+                <li><b>Suggestive only</b> → the result is marked “needs review”.</li>
+                <li>The model runs on your device; your video is never uploaded.</li>
+                <li>The model downloads once (~5 MB) and is cached, so later checks are faster and work offline.</li>
+                <li>It is an automated estimate, not a human review — very short flashes between sampled frames can be missed.</li>
+              </ul>
+            </div>
+          </details>
+          <details>
+            <summary>What makes food haram?</summary>
+            <div class="acc-body">
+              <p>Food is haram when it contains or is contaminated by:</p>
+              <ul class="ticks">
+                <li><b>Pork</b> and all pig derivatives (lard, bacon, pork gelatin, pepsin).</li>
+                <li><b>Intoxicating alcohol</b> — wine, beer, spirits, and alcohol used as a carrier.</li>
+                <li><b>Animals not slaughtered in the Islamic way</b>, or dedicated to other than Allah.</li>
+                <li><b>Blood</b>, carrion and predatory animals.</li>
+                <li><b>Insect-derived colours</b> such as carmine (E120) — avoided by most authorities.</li>
+                <li><b>Hidden ingredients</b>: gelatin (E441), mono- and diglycerides (E471), animal rennet, L-cysteine (E920), shellac (E904).</li>
+              </ul>
+            </div>
+          </details>
+          <details>
+            <summary>Why are some E-numbers "doubtful"?</summary>
+            <div class="acc-body">
+              <p>Many additives are chemically identical whether they come from plants or animals. E471, E472, E422, E470, E481, E570 and polysorbates can be made from pork or non-halal beef fat, or from vegetable oil. Without a halal certificate you cannot tell which source was used — so the app marks them <b>mashbooh</b> (doubtful).</p>
+            </div>
+          </details>
+          <details>
+            <summary>Is "halal" on the label enough?</summary>
+            <div class="acc-body">
+              <p>Look for a recognised halal certification body's logo and check it is valid for the country where the product was made. A product labelled simply "halal" without a certifier is better than nothing, but not proof.</p>
+            </div>
+          </details>
+          <details>
+            <summary>How should I screen videos?</summary>
+            <div class="acc-body">
+              <ul class="ticks">
+                <li>Prefer channels known for Islamic content: Qur'an, tafsir, seerah, lectures and nasheed.</li>
+                <li>Avoid music videos, dance content, immodest imagery, gambling, alcohol/drugs, magic and horror.</li>
+                <li>Use the automatic text screening as a first filter — then use your own judgement before sharing.</li>
+                <li>When in doubt, leave it. The Prophet ﷺ said: “Leave what makes you doubt for what does not make you doubt.” (Tirmidhi)</li>
+              </ul>
+            </div>
+          </details>
+          <details>
+            <summary>Disclaimer</summary>
+            <div class="acc-body">
+              <p>This app gives automated guidance only. It is not a fatwa and cannot guarantee that a product or video is halal. Ingredient lists change, databases can be incomplete, and video screening is text-based. For religious rulings, consult a qualified scholar, and always check the official halal certification on the product.</p>
+            </div>
+          </details>
+          <p class="tiny" style="margin-top:18px">Privacy: all scans stay on your device. <a href="privacy.html">Read the privacy policy</a></p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===== Bottom tabs ===== -->
+    <nav class="tabbar" aria-label="Main navigation">
+      <button class="tab-btn active" data-view="scan">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg>
+        <span>Scan</span>
+      </button>
+      <button class="tab-btn" data-view="videos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>
+        <span>Videos</span>
+      </button>
+      <button class="tab-btn" data-view="library">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h5v18H6a2 2 0 0 1-2-2zM13 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5z"/></svg>
+        <span>Library</span>
+      </button>
+      <button class="tab-btn" data-view="guide">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.4-3.4 7.6-8 9-4.6-1.4-8-4.6-8-9V6z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg>
+        <span>Guide</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/awrah.js"></script>
+  <script src="js/ai-nsfw.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
