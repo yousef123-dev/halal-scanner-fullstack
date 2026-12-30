@@ -83,9 +83,9 @@ async function offSearchByName(name, brand) {
   const terms = [brand, name].filter(Boolean).join(" ").trim();
   if (!terms) return null;
   const url =
-    "https://world.openfoodfacts.org/api/v2/search?search_terms=" +
+    "https://world.openfoodfacts.org/cgi/search.pl?search_terms=" +
     encodeURIComponent(terms) +
-    "&page_size=8&fields=code,product_name,product_name_en,brands,ingredients_text,ingredients_text_en,ingredients_text_ja,ingredients";
+    "&json=1&page_size=6";
   let data;
   try {
     data = await fetchJson(url, 7000);
@@ -150,7 +150,7 @@ function parseBing(html, ctx) {
     try { host = new URL(url).hostname; } catch { continue; }
     if (/bing\.com|microsoft\.com|msn\.com/.test(host)) continue;
     const hay = (title + " " + snippet + " " + url).toLowerCase();
-    const hasBarcode = !!(ctx.barcode && hay.includes(ctx.barcode));
+    const hasBarcode = !!(ctx.barcode && ctx.barcode.length >= 12 && hay.includes(ctx.barcode));
     const nameHits = nameToks.filter(t => hay.includes(t)).length;
     if (!hasBarcode && nameHits === 0) continue;
     let score = (hasBarcode ? 5 : 0) + nameHits * 2;
@@ -272,7 +272,7 @@ export default async function handler(req, res) {
     const nameToks2 = normTokens(name);
     const strong = (bingResults || []).filter(r => {
       const hay = (r.title + " " + r.snippet + " " + r.url).toLowerCase();
-      if (barcode && hay.includes(barcode)) return true;
+      if (barcode && barcode.length >= 12 && hay.includes(barcode)) return true;
       const hits = nameToks2.filter(t => hay.includes(t)).length;
       if (hits >= 2) return true;
       return hits >= 1 && brand && hay.includes(String(brand).toLowerCase());
