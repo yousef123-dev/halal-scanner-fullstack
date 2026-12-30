@@ -183,9 +183,24 @@ const INGREDIENT_RULES = [
     note: "Ham is normally pork. Chicken/turkey ham is fine only if certified halal."
   },
   {
-    key: "gelatin", status: "doubtful", label: "Gelatin",
-    re: /\b(gelatin|gelatine|isinglass)\b/i,
-    note: "Usually pork or non-halal beef. Fish gelatin or halal-certified gelatin is allowed."
+    key: "pork-gelatin", status: "haram", label: "Pork gelatin",
+    re: /\b(pork|porcine|pig)\s*(gelatin|gelatine)\b|\bgelatin(e)?\s*(pork|porcine)\b|豚ゼラチン|ゼラチン[^。\n]{0,10}豚/i,
+    note: "Gelatin made from pork is haram."
+  },
+  {
+    key: "beef-gelatin", status: "halal", label: "Beef/cow gelatin",
+    re: /\b(beef|bovine|cow|cattle)\s*(gelatin|gelatine)\b|\bgelatin(e)?\s*(beef|bovine|cow)\b|牛[^。\n]{0,10}ゼラチン|ゼラチン[^。\n]{0,10}牛/i,
+    note: "Cow/beef gelatin. Halal when the cattle were slaughtered halal — check certification if unsure."
+  },
+  {
+    key: "fish-gelatin", status: "halal", label: "Fish gelatin",
+    re: /\bfish\s*gelatin(e)?\b|魚[^。\n]{0,10}ゼラチン|ゼラチン[^。\n]{0,10}魚/i,
+    note: "Fish gelatin is accepted by most scholars."
+  },
+  {
+    key: "gelatin", status: "doubtful", label: "Gelatin (source unspecified)",
+    re: /\b(gelatin|gelatine|isinglass)\b|ゼラチン/i,
+    note: "Source not stated. Pork gelatin is haram; beef (cow) and fish gelatin are halal. Check the source/certification."
   },
   {
     key: "carmine", status: "haram", label: "Carmine / cochineal (E120)",
@@ -278,13 +293,8 @@ const INGREDIENT_RULES = [
     note: "Synthetic/plant sweetener, halal."
   },
   {
-    key: "fish-gelatin", status: "halal", label: "Fish gelatin",
-    re: /\bfish\s*gelatin(e)?\b/i,
-    note: "Fish gelatin is accepted by most scholars."
-  },
-  {
     key: "ja-pork", status: "haram", label: "Pork (Japanese: 豚)",
-    re: /豚肉|豚脂|ポーク|ハム(?!バーガー)/,
+    re: /豚|ポーク|ハム(?!バーガー)/,
     note: "Pork is haram (Japanese ingredient lists)."
   },
   {

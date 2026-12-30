@@ -205,7 +205,18 @@ async function extractIngredientsFromPage(url) {
     if (!/html|text/.test(ct)) return "";
     const len = +(res.headers.get("content-length") || 0);
     if (len > 2000000) return "";
-    const html = await res.text();
+    const buf = await res.arrayBuffer();
+    const ctLower = ct.toLowerCase();
+    let enc = "utf-8";
+    if (ctLower.includes("euc-jp")) enc = "euc-jp";
+    else if (ctLower.includes("shift_jis") || ctLower.includes("shift-jis")) enc = "shift_jis";
+    else if (ctLower.includes("iso-2022-jp")) enc = "iso-2022-jp";
+    let html;
+    try {
+      html = new TextDecoder(enc).decode(buf);
+    } catch {
+      html = new TextDecoder("utf-8").decode(buf);
+    }
     const text = stripTags(html).slice(0, 400000);
     const markers = [/原材料名/, /原材料\s*[:：]/, /ingredients?\s*[:：]/i, /成分\s*[:：]/];
     for (const re of markers) {
@@ -277,7 +288,7 @@ export default async function handler(req, res) {
   const uniqQueries = [...new Set(queries)];
   const ctx = { barcode, name, brand };
 
-  const [offByName, bingResults] = await Promise.all([
+  const [offByName, bingResults, rakUrls] = await Promise.all([
     offSearchByName(name || core, brand).catch(() => null),
     Promise.allSettled(uniqQueries.map(q => bingSearch(q, ctx))).then(settled => {
       const out = [];
@@ -292,6 +303,7 @@ export default async function handler(req, res) {
       }
       return out.slice(0, 6);
     }),
+    rakutenProductUrls(barcode || core).catch(() => []),
   ]);
 
   let ingredientText = "";
@@ -317,10 +329,9 @@ export default async function handler(req, res) {
   }
 
   /* Still nothing? Keep searching: Japanese retailer pages (Rakuten). */
-  if (!offByName && !ingredientText && Date.now() - started < 12000) {
-    const rakUrls = await rakutenProductUrls(barcode || core);
-    for (const u of rakUrls.slice(0, 3)) {
-      if (Date.now() - started > 18000) break;
+  if (!offByName && !ingredientText && Date.now() - started < 16000) {
+    for (const u of (rakUrls || []).slice(0, 3)) {
+      if (Date.now() - started > 16000) break;
       const txt = await extractIngredientsFromPage(u);
       if (txt) {
         ingredientText = txt;
@@ -328,6 +339,23 @@ export default async function handler(req, res) {
         break;
       }
     }
+  }
+
+  /* Merge Rakuten product links (barcode match first) with web results. */
+  const rakResults = (rakUrls || []).map(u => ({
+    title: "Rakuten product page",
+    url: u,
+    snippet: "Open the product page and look for 原材料 (ingredients).",
+    source: "Rakuten",
+  }));
+  rakResults.sort((a, b2) =>
+    ((b2.url.includes(barcode) ? 1 : 0) - (a.url.includes(barcode) ? 1 : 0)));
+  const mergedResults = [];
+  const seenUrls = new Set();
+  for (const r of [...rakResults, ...(bingResults || [])]) {
+    if (seenUrls.has(r.url)) continue;
+    seenUrls.add(r.url);
+    mergedResults.push(r);
   }
 
   res.status(200).json({
@@ -338,7 +366,7 @@ export default async function handler(req, res) {
     offByName: offByName || null,
     ingredientText,
     ingredientSourceUrl,
-    results: bingResults || [],
+    results: mergedResults.slice(0, 6),
     queries: uniqQueries,
     searchedAt: new Date().toISOString(),
   });

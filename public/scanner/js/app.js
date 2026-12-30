@@ -98,6 +98,8 @@ function analyzeIngredients(text) {
   /* keyword rules */
   for (const rule of INGREDIENT_RULES) {
     if (seen.has(rule.key)) continue;
+    /* Specific gelatin source (pork/beef/fish) beats the generic gelatin rule. */
+    if ((rule.key === "gelatin" || rule.key === "ja-gelatin") && (seen.has("beef-gelatin") || seen.has("fish-gelatin") || seen.has("pork-gelatin"))) continue;
     const mm = src.match(rule.re);
     if (!mm) continue;
     seen.add(rule.key);
@@ -106,10 +108,14 @@ function analyzeIngredients(text) {
 
   const hasHalalLabel = /(^|[^a-z])halal([^a-z]|$)|حلال/i.test(src);
 
+  /* A multi-item ingredient list with no alcohol, pork or (pork) gelatin
+     flags is treated as halal. Pack/certification check still advised. */
+  const looksLikeList = (src.match(/[,、;]/g) || []).length >= 2;
+
   let verdict = "unknown";
   if (hits.some(h => h.status === "haram")) verdict = "haram";
   else if (hits.some(h => h.status === "doubtful")) verdict = "doubtful";
-  else if (hits.length || hasHalalLabel) verdict = "halal";
+  else if (hits.length || hasHalalLabel || looksLikeList) verdict = "halal";
   if (hasHalalLabel && verdict !== "haram") verdict = "halal";
 
   hits.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]);
