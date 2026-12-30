@@ -258,9 +258,24 @@ const INGREDIENT_RULES = [
     note: "Fermentation-derived, halal."
   },
   {
-    key: "soy-lecithin", status: "halal", label: "Soya lecithin",
-    re: /\b(soya?\s*lecithin|sunflower\s*lecithin)\b/i,
+    key: "plant-lecithin", status: "halal", label: "Plant lecithin (soya/sunflower)",
+    re: /\b(soya?\s*lecithin|sunflower\s*lecithin|lecithin\s*\(\s*(soya?|soy|sunflower)\b)/i,
     note: "Plant-derived emulsifier, halal."
+  },
+  {
+    key: "whey-milk", status: "halal", label: "Whey / milk protein",
+    re: /\b(whey|milk\s*protein|skimmed\s*milk|milk\s*powder)\b/i,
+    note: "Milk-derived protein, halal."
+  },
+  {
+    key: "cocoa", status: "halal", label: "Cocoa",
+    re: /\bcocoa(\s*(powder|butter|mass))?\b/i,
+    note: "Plant ingredient, halal."
+  },
+  {
+    key: "sweetener", status: "halal", label: "Sucralose / stevia sweetener",
+    re: /\b(sucralose|stevia|steviol\s*glycosides?)\b/i,
+    note: "Synthetic/plant sweetener, halal."
   },
   {
     key: "fish-gelatin", status: "halal", label: "Fish gelatin",

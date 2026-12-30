@@ -1318,7 +1318,7 @@ function runIngredientCheck() {
         <span class="pv-copy"><b>${plain.title}</b><small>${plain.sub}</small></span>
       </div>
       <p class="vc-summary"><strong>${esc(copy.short)}.</strong> ${esc(copy.desc)}</p>
-      ${hits.length ? `<div class="block-title">Flagged</div><ul class="hit-list">${hits.map(hitRow).join("")}</ul>` : `<div class="clean-box">✓ Nothing haram or doubtful in this list.</div>`}
+      ${hits.length ? `<div class="block-title">Flagged</div><ul class="hit-list">${hits.map(hitRow).join("")}</ul>` : analysis.verdict === "unknown" ? `<div class="clean-box warn">No known haram, doubtful or halal ingredients were recognised in this text. Read the full pack label, or check certification.</div>` : `<div class="clean-box">✓ Nothing haram or doubtful in this list.</div>`}
       ${good.length ? `<div class="block-title">Halal markers</div><ul class="hit-list">${good.map(hitRow).join("")}</ul>` : ""}
       <p class="vc-source">Text analysis only — “natural flavour” and unlisted ingredients can still hide animal sources.</p>
     </article>`;
@@ -1502,7 +1502,7 @@ function onGlobalClick(e) {
           <span class="pv-copy"><b>${pPlain.title}</b><small>${pPlain.sub}</small></span>
         </div>
         <p class="vc-summary" style="margin-top:10px"><strong>${esc(pCopy.short)}.</strong> ${esc(pCopy.desc)}</p>
-        ${pHits.length ? `<div class="block-title">Flagged ingredients</div><ul class="hit-list">${pHits.map(hitRow).join("")}</ul>` : `<div class="clean-box">✓ Nothing haram or doubtful in this list.</div>`}`;
+        ${pHits.length ? `<div class="block-title">Flagged ingredients</div><ul class="hit-list">${pHits.map(hitRow).join("")}</ul>` : analysis.verdict === "unknown" ? `<div class="clean-box warn">No known haram, doubtful or halal ingredients were recognised. Read the full pack label, or check certification.</div>` : `<div class="clean-box">✓ Nothing haram or doubtful in this list.</div>`}`;
     }
     const pCode = act.dataset.code || "";
     const pName = act.dataset.pname || "Unknown product";
