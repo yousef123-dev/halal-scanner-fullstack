@@ -283,6 +283,36 @@ const INGREDIENT_RULES = [
     note: "Fish gelatin is accepted by most scholars."
   },
   {
+    key: "ja-pork", status: "haram", label: "Pork (Japanese: 豚)",
+    re: /豚肉|豚脂|ポーク|ハム(?!バーガー)/,
+    note: "Pork is haram (Japanese ingredient lists)."
+  },
+  {
+    key: "ja-gelatin", status: "doubtful", label: "Gelatin (Japanese: ゼラチン)",
+    re: /ゼラチン/,
+    note: "Usually pork or non-halal beef. Fish or halal-certified gelatin is allowed."
+  },
+  {
+    key: "ja-alcohol", status: "haram", label: "Alcohol (Japanese: アルコール)",
+    re: /アルコール/,
+    note: "Intoxicating alcohol is haram."
+  },
+  {
+    key: "ja-flavour", status: "doubtful", label: "Flavouring (Japanese: 香料)",
+    re: /香料/,
+    note: "Source unspecified — may be animal-derived or alcohol-carried. Check certification."
+  },
+  {
+    key: "ja-lecithin", status: "halal", label: "Soy lecithin (Japanese: 大豆レシチン)",
+    re: /大豆レシチン|レシチン[^。\n]{0,12}大豆/,
+    note: "Plant-derived emulsifier, halal."
+  },
+  {
+    key: "ja-whey-cocoa", status: "halal", label: "Whey / cocoa (Japanese: ホエイ・ココア)",
+    re: /ホエイたんぱく|ホエイプロテイン|ココア/,
+    note: "Milk protein / plant cocoa, halal."
+  },
+  {
     key: "halal-label", status: "halal", label: "Halal certified",
     re: /\b(halal|certified\s*halal)\b|حلال/i,
     note: "Product declares halal certification."

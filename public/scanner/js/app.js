@@ -312,7 +312,7 @@ function fallbackSearchHTML(p) {
     <div class="block-title">🔍 Search the web for this product</div>
     ${webSearchButtonsHTML(p)}
     <div id="webSearchSlot" data-barcode="${esc(p.barcode || "")}">
-      <div class="loading-card web-loading"><span class="spinner"></span> Searching the web automatically for ingredients…</div>
+      <div class="loading-card web-loading"><span class="spinner"></span> Backend (server) searching the web for ingredients…</div>
     </div>
     ${pasteIngredientsHTML(p)}`;
 }

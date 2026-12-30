@@ -206,7 +206,7 @@ async function extractIngredientsFromPage(url) {
     const len = +(res.headers.get("content-length") || 0);
     if (len > 2000000) return "";
     const html = await res.text();
-    const text = stripTags(html).slice(0, 160000);
+    const text = stripTags(html).slice(0, 400000);
     const markers = [/原材料名/, /原材料\s*[:：]/, /ingredients?\s*[:：]/i, /成分\s*[:：]/];
     for (const re of markers) {
       const m = text.match(re);
@@ -219,6 +219,31 @@ async function extractIngredientsFromPage(url) {
     return "";
   } catch {
     return "";
+  }
+}
+
+/* Rakuten (Japan) product pages often list 原材料 (ingredients) and are
+   readable server-side, unlike Amazon which blocks bots. */
+async function rakutenProductUrls(term) {
+  if (!term) return [];
+  const url = "https://search.rakuten.co.jp/search/mall/" + encodeURIComponent(term) + "/";
+  try {
+    const res = await fetchText(url, 6000);
+    if (!res.ok) return [];
+    const html = await res.text();
+    const urls = [];
+    const seen = new Set();
+    const re = /href="(https?:\/\/item\.rakuten\.co\.jp\/[^"]+?)"/g;
+    let m;
+    while ((m = re.exec(html)) && urls.length < 4) {
+      const u = decodeEntities(m[1]).split("?")[0];
+      if (seen.has(u)) continue;
+      seen.add(u);
+      urls.push(u);
+    }
+    return urls;
+  } catch {
+    return [];
   }
 }
 
@@ -240,12 +265,15 @@ export default async function handler(req, res) {
   }
 
   res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+  const started = Date.now();
 
   const core = [brand, name].filter(Boolean).join(" ").trim() || barcode;
   const queries = [];
   if (barcode) queries.push(barcode + " ingredients");
   queries.push(core + " ingredients halal");
   queries.push(core + " 原材料");
+  if (barcode) queries.push(barcode + " 原材料");
+  queries.push("site:item.rakuten.co.jp " + core);
   const uniqQueries = [...new Set(queries)];
   const ctx = { barcode, name, brand };
 
@@ -278,10 +306,25 @@ export default async function handler(req, res) {
       return hits >= 1 && brand && hay.includes(String(brand).toLowerCase());
     });
     for (const r of strong.slice(0, 3)) {
+      if (Date.now() - started > 14000) break;
       const txt = await extractIngredientsFromPage(r.url);
       if (txt) {
         ingredientText = txt;
         ingredientSourceUrl = r.url;
+        break;
+      }
+    }
+  }
+
+  /* Still nothing? Keep searching: Japanese retailer pages (Rakuten). */
+  if (!offByName && !ingredientText && Date.now() - started < 12000) {
+    const rakUrls = await rakutenProductUrls(barcode || core);
+    for (const u of rakUrls.slice(0, 3)) {
+      if (Date.now() - started > 18000) break;
+      const txt = await extractIngredientsFromPage(u);
+      if (txt) {
+        ingredientText = txt;
+        ingredientSourceUrl = u;
         break;
       }
     }
