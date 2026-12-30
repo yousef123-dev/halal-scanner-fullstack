@@ -1,5 +1,3 @@
-import "./css/global.css"
-
 export default function Home() {
   return (
     <main className="min-h-screen bg-silver text-silver-dark p-8">
