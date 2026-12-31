@@ -278,26 +278,75 @@ function productSearchLinks(p) {
   return {
     googleIngredients: "https://www.google.com/search?q=" + encodeURIComponent(qName + " " + code + " ingredients"),
     googleHalal: "https://www.google.com/search?q=" + encodeURIComponent(qName + " halal certificate ingredients"),
+    googleAiMode: "https://www.google.com/search?q=" + encodeURIComponent(aiPrompt) + "&udm=50",
     bing: "https://www.bing.com/search?q=" + encodeURIComponent(qName + " " + code + " ingredients"),
     duck: "https://duckduckgo.com/?q=" + encodeURIComponent(qName + " " + code + " ingredients"),
     amazon: "https://www.amazon.co.jp/s?k=" + encodeURIComponent(code || qName),
     rakuten: "https://search.rakuten.co.jp/search/mall/" + encodeURIComponent(code || qName) + "/",
+    chatgpt: "https://chatgpt.com/?q=" + encodeURIComponent(aiPrompt),
+    claude: "https://claude.ai/new?q=" + encodeURIComponent(aiPrompt),
+    gemini: "https://gemini.google.com/app",
     perplexity: "https://www.perplexity.ai/search?q=" + encodeURIComponent(aiPrompt),
-    chatgpt: "https://chatgpt.com/?q=" + encodeURIComponent(aiPrompt)
+    huggingface: "https://huggingface.co/search/full-text?q=" + encodeURIComponent(qName + " " + code + " ingredients"),
+    aiPrompt
   };
 }
 
 function webSearchButtonsHTML(p) {
   const l = productSearchLinks(p);
-  return `<div class="web-search-grid">
-    <a class="btn ghost web-btn" href="${l.googleIngredients}" target="_blank" rel="noopener">🔍 Google: ingredients</a>
-    <a class="btn ghost web-btn" href="${l.googleHalal}" target="_blank" rel="noopener">🕌 Google: halal?</a>
-    <a class="btn ghost web-btn" href="${l.amazon}" target="_blank" rel="noopener">🛒 Amazon (barcode)</a>
-    <a class="btn ghost web-btn" href="${l.rakuten}" target="_blank" rel="noopener">🛍️ Rakuten (barcode)</a>
-    <a class="btn ghost web-btn" href="${l.perplexity}" target="_blank" rel="noopener">🤖 Ask Perplexity AI</a>
-    <a class="btn ghost web-btn" href="${l.chatgpt}" target="_blank" rel="noopener">🤖 Ask ChatGPT</a>
-    <a class="btn ghost web-btn" href="${l.bing}" target="_blank" rel="noopener">Bing search</a>
-    <a class="btn ghost web-btn" href="${l.duck}" target="_blank" rel="noopener">DuckDuckGo</a>
+  return `<div class="cascade">
+    <p class="cascade-title">🔎 Step 1–2 done automatically: database → backend web search.<br>Still not found? Go step by step:</p>
+    <div class="block-title" style="margin-top:10px">Step 3 · Google</div>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="${l.googleIngredients}" target="_blank" rel="noopener">🔍 Google: ingredients</a>
+      <a class="btn ghost web-btn" href="${l.googleHalal}" target="_blank" rel="noopener">🕌 Google: halal?</a>
+    </div>
+    <div class="block-title">Step 4 · Google AI Mode</div>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="${l.googleAiMode}" target="_blank" rel="noopener">✨ Google AI Mode</a>
+    </div>
+    <div class="block-title">Step 5 · ChatGPT</div>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="${l.chatgpt}" target="_blank" rel="noopener">🤖 ChatGPT (question filled)</a>
+    </div>
+    <div class="block-title">Step 6 · OpenCode (ask me)</div>
+    <p class="tiny web-note">Copy the question below and paste it into OpenCode — like you asked me here.</p>
+    <div class="ai-prompt-box">
+      <textarea id="aiPromptText" readonly rows="3">${esc(l.aiPrompt)}</textarea>
+      <button type="button" class="btn ghost web-btn" data-act="copy-ai-prompt">📋 Copy question for OpenCode / any AI</button>
+    </div>
+    <div class="block-title">Step 7 · Claude</div>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="${l.claude}" target="_blank" rel="noopener">🤖 Claude (question filled)</a>
+    </div>
+    <div class="block-title">Step 8 · Gemini</div>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="${l.gemini}" target="_blank" rel="noopener">🤖 Gemini — paste the question above</a>
+    </div>
+    <div class="block-title">Step 9 · Muse</div>
+    <p class="tiny web-note">Muse runs in OpenCode. Copy the question above and paste it to Muse there — like asking me here.</p>
+    <div class="web-search-grid">
+      <button type="button" class="btn ghost web-btn" data-act="copy-ai-prompt">📋 Copy question for Muse / OpenCode</button>
+    </div>
+    <div class="block-title">Step 10 · Hugging Face &amp; other AIs</div>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="${l.huggingface}" target="_blank" rel="noopener">🤗 Hugging Face search</a>
+      <a class="btn ghost web-btn" href="${l.perplexity}" target="_blank" rel="noopener">🤖 Perplexity AI</a>
+    </div>
+    <div class="block-title">Stores (barcode)</div>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="${l.amazon}" target="_blank" rel="noopener">🛒 Amazon (barcode)</a>
+      <a class="btn ghost web-btn" href="${l.rakuten}" target="_blank" rel="noopener">🛍️ Rakuten (barcode)</a>
+      <a class="btn ghost web-btn" href="${l.bing}" target="_blank" rel="noopener">Bing search</a>
+      <a class="btn ghost web-btn" href="${l.duck}" target="_blank" rel="noopener">DuckDuckGo</a>
+    </div>
+    <div class="block-title">Still nothing? Try another browser</div>
+    <p class="tiny web-note">Open the Google link above in <b>Opera</b>, <b>Firefox</b> or <b>Microsoft Edge</b> — your phone chooses the browser, so install it first if needed.</p>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="https://www.opera.com/" target="_blank" rel="noopener">🌐 Opera</a>
+      <a class="btn ghost web-btn" href="https://www.firefox.com/" target="_blank" rel="noopener">🦊 Firefox</a>
+      <a class="btn ghost web-btn" href="https://www.microsoft.com/en-us/edge" target="_blank" rel="noopener">🪟 Microsoft Edge</a>
+    </div>
   </div>`;
 }
 
@@ -1518,6 +1567,22 @@ function onGlobalClick(e) {
       if (inp && !inp.value) inp.value = pCode;
     }
     toast("Ingredients checked");
+  }
+  if (a === "copy-ai-prompt") {
+    const ta = $("#aiPromptText");
+    const text = ta ? ta.value : "";
+    if (!text) { toast("No question to copy"); return; }
+    const done = () => toast("Question copied — paste it in Muse / OpenCode / ChatGPT / Claude / Gemini");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => {
+        if (ta) { ta.select(); try { document.execCommand("copy"); } catch { /* ignore */ } }
+        done();
+      });
+    } else if (ta) {
+      ta.select();
+      try { document.execCommand("copy"); } catch { /* ignore */ }
+      done();
+    }
   }
 }
 

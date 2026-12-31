@@ -814,6 +814,10 @@ select:focus { border-color: rgba(46, 224, 138, .6); }
 .web-results p { margin: 6px 0 2px; font-size: .8rem; color: #c3d8cd; overflow-wrap: anywhere; }
 .web-results small { font-size: .68rem; color: var(--muted); }
 .paste-box textarea { width: 100%; margin-top: 12px; box-sizing: border-box; }
+.cascade { margin-top: 6px; }
+.cascade-title { font-size: .82rem; color: var(--muted); margin: 12px 0 0; line-height: 1.5; }
+.ai-prompt-box { display: grid; gap: 8px; margin-top: 8px; }
+.ai-prompt-box textarea { width: 100%; box-sizing: border-box; font-size: .8rem; }
 
 /* ---------- Tab bar ---------- */
 .tabbar {
