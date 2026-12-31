@@ -413,5 +413,10 @@ const DEMO_PRODUCTS = {
     name: "Snickers Bar", brand: "Mars",
     ingredients: "Sugar, glucose syrup, peanuts, skimmed milk powder, cocoa butter, cocoa mass, palm fat, salt, egg white powder, emulsifier (soya lecithin), milk fat, natural vanilla extract",
     image: ""
+  },
+  "4902777258706": {
+    name: "Yan Yan Cookies & Cream 48g", brand: "Meiji",
+    ingredients: "Cookie cream (vegetable oil, sugar, lactose, whole milk powder, skimmed milk powder, crushed cookies), cracker (wheat flour, sugar, vegetable oil, shortening, salt, whole milk powder, yeast, cheese powder), topping (sugar, starch, corn flour, starch syrup), emulsifier, leavening agent, colourings (caramel, beet red, gardenia yellow, flavonoids, carotenoids), flavouring, thickener (polysaccharides). Contains wheat, milk, soy.",
+    image: ""
   }
 };
