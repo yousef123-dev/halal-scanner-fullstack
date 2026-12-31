@@ -79,6 +79,52 @@ function offIng(p) {
   return "";
 }
 
+async function offByBarcodeFetch(barcode) {
+  if (!barcode) return null;
+  const url =
+    "https://world.openfoodfacts.org/api/v2/product/" +
+    encodeURIComponent(barcode) +
+    ".json?fields=code,product_name,product_name_en,brands,image_front_small_url,ingredients_text,ingredients_text_en,ingredients_text_ja,ingredients,labels_tags";
+  try {
+    const data = await fetchJson(url, 7000);
+    if (!data || data.status !== 1 || !data.product) return null;
+    const p = data.product;
+    return {
+      code: p.code || barcode,
+      name: p.product_name_en || p.product_name || "",
+      brand: p.brands || "",
+      image: p.image_front_small_url || "",
+      ingredients: offIng(p),
+      url: "https://world.openfoodfacts.org/product/" + (p.code || barcode),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/* Free AI judge (Pollinations, no API key) — last backend step.
+   Returns "halal" | "haram" | null. */
+async function aiJudge({ barcode, name, brand, ingredients }) {
+  const product = [brand, name].filter(Boolean).join(" ").trim();
+  const prompt =
+    `You are a halal food checker. Product: "${product || "unknown product"}" barcode ${barcode || "unknown"}. ` +
+    `Ingredients: ${ingredients ? String(ingredients).slice(0, 1500) : "(unknown - use your knowledge of this exact product)"}. ` +
+    `Rule: pork, alcohol, or pork gelatin = HARAM. Beef/cow gelatin and fish gelatin = HALAL. ` +
+    `No pork, no alcohol, no pork gelatin = HALAL. ` +
+    `Reply with exactly one line: VERDICT: HALAL or VERDICT: HARAM, then one short sentence why.`;
+  const url = "https://text.pollinations.ai/" + encodeURIComponent(prompt) + "?model=openai";
+  try {
+    const res = await fetchText(url, 10000, { Accept: "text/plain" });
+    if (!res.ok) return null;
+    const txt = (await res.text()).slice(0, 600);
+    const m = txt.match(/VERDICT:\s*(HALAL|HARAM)/i);
+    if (!m) return null;
+    return { verdict: m[1].toLowerCase(), text: txt.trim() };
+  } catch {
+    return null;
+  }
+}
+
 async function offSearchByName(name, brand) {
   const terms = [brand, name].filter(Boolean).join(" ").trim();
   if (!terms) return null;
@@ -288,7 +334,7 @@ export default async function handler(req, res) {
   const uniqQueries = [...new Set(queries)];
   const ctx = { barcode, name, brand };
 
-  const [offByName, bingResults, rakUrls] = await Promise.all([
+  const [offByName, bingResults, rakUrls, offBarcode] = await Promise.all([
     offSearchByName(name || core, brand).catch(() => null),
     Promise.allSettled(uniqQueries.map(q => bingSearch(q, ctx))).then(settled => {
       const out = [];
@@ -304,7 +350,9 @@ export default async function handler(req, res) {
       return out.slice(0, 6);
     }),
     rakutenProductUrls(barcode || core).catch(() => []),
+    offByBarcodeFetch(barcode).catch(() => null),
   ]);
+  const offByBarcode = offBarcode || null;
 
   let ingredientText = "";
   let ingredientSourceUrl = "";
@@ -341,6 +389,14 @@ export default async function handler(req, res) {
     }
   }
 
+  /* Last backend step: free AI judge when no ingredient list was found. */
+  let ai = null;
+  const knownIngredients = (offByBarcode && offByBarcode.ingredients) || (offByName && offByName.ingredients) || ingredientText || "";
+  const knownName = name || (offByBarcode && offByBarcode.name) || (offByName && offByName.name) || "";
+  if (!knownIngredients && Date.now() - started < 10000) {
+    ai = await aiJudge({ barcode, name: knownName, brand, ingredients: "" });
+  }
+
   /* Merge Rakuten product links (barcode match first) with web results. */
   const rakResults = (rakUrls || []).map(u => ({
     title: "Rakuten product page",
@@ -364,6 +420,9 @@ export default async function handler(req, res) {
     name,
     brand,
     offByName: offByName || null,
+    offByBarcode,
+    aiVerdict: ai ? ai.verdict : null,
+    aiText: ai ? ai.text : "",
     ingredientText,
     ingredientSourceUrl,
     results: mergedResults.slice(0, 6),
