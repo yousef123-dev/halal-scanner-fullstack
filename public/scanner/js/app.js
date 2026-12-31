@@ -288,6 +288,7 @@ function productSearchLinks(p) {
     gemini: "https://gemini.google.com/app",
     perplexity: "https://www.perplexity.ai/search?q=" + encodeURIComponent(aiPrompt),
     huggingface: "https://huggingface.co/search/full-text?q=" + encodeURIComponent(qName + " " + code + " ingredients"),
+    youtube: "https://www.youtube.com/results?search_query=" + encodeURIComponent(qName + " " + code + " ingredients halal review"),
     aiPrompt
   };
 }
@@ -346,6 +347,11 @@ function webSearchButtonsHTML(p) {
       <a class="btn ghost web-btn" href="https://www.opera.com/" target="_blank" rel="noopener">🌐 Opera</a>
       <a class="btn ghost web-btn" href="https://www.firefox.com/" target="_blank" rel="noopener">🦊 Firefox</a>
       <a class="btn ghost web-btn" href="https://www.microsoft.com/en-us/edge" target="_blank" rel="noopener">🪟 Microsoft Edge</a>
+    </div>
+    <div class="block-title">Last step · YouTube</div>
+    <p class="tiny web-note">If everything above doesn’t know it, watch a review of this exact product on YouTube and check its ingredients / halal status there.</p>
+    <div class="web-search-grid">
+      <a class="btn ghost web-btn" href="${l.youtube}" target="_blank" rel="noopener">▶️ YouTube: this product</a>
     </div>
   </div>`;
 }
