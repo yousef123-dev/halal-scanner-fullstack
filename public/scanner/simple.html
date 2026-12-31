@@ -231,12 +231,18 @@
       return { verdict, hits };
     }
 
-    /* doubtful (unspecified source) -> UNKNOWN in simple mode */
+    /* Simple-mode rule: no pork / alcohol / pork gelatin -> HALAL.
+       Only unspecified gelatin or vanilla extract (alcohol carrier)
+       stays UNKNOWN. Other doubtful words (flavouring, shortening,
+       generic emulsifier) do not block HALAL here. */
     function decideFromIngredients(text) {
       const a = analyzeIngredients(text);
       if (a.verdict === "haram") return "HARAM";
       if (a.verdict === "halal") return "HALAL";
-      if (a.verdict === "doubtful") return "UNKNOWN";
+      if (a.verdict === "doubtful") {
+        const blocking = a.hits.some(h => h.status === "doubtful" && /gelatin|vanilla extract/i.test(h.name));
+        return blocking ? "UNKNOWN" : "HALAL";
+      }
       return null;
     }
 

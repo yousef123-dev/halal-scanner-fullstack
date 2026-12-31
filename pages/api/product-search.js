@@ -114,7 +114,7 @@ async function aiJudge({ barcode, name, brand, ingredients }) {
     `Reply with exactly one line: VERDICT: HALAL or VERDICT: HARAM, then one short sentence why.`;
   const url = "https://text.pollinations.ai/" + encodeURIComponent(prompt) + "?model=openai";
   try {
-    const res = await fetchText(url, 10000, { Accept: "text/plain" });
+    const res = await fetchText(url, 15000, { Accept: "text/plain" });
     if (!res.ok) return null;
     const txt = (await res.text()).slice(0, 600);
     const m = txt.match(/VERDICT:\s*(HALAL|HARAM)/i);
@@ -354,6 +354,14 @@ export default async function handler(req, res) {
   ]);
   const offByBarcode = offBarcode || null;
 
+  /* Start the free AI judge now (in parallel with page extraction) when no
+     ingredient list is known yet, so it never gets skipped by the clock. */
+  const knownIngredientsEarly = (offByBarcode && offByBarcode.ingredients) || (offByName && offByName.ingredients) || "";
+  const knownNameEarly = name || (offByBarcode && offByBarcode.name) || (offByName && offByName.name) || "";
+  const aiPromise = !knownIngredientsEarly
+    ? aiJudge({ barcode, name: knownNameEarly, brand, ingredients: "" }).catch(() => null)
+    : Promise.resolve(null);
+
   let ingredientText = "";
   let ingredientSourceUrl = "";
   if (!offByName) {
@@ -389,12 +397,11 @@ export default async function handler(req, res) {
     }
   }
 
-  /* Last backend step: free AI judge when no ingredient list was found. */
+  /* Last backend step: free AI judge (already running in parallel). */
   let ai = null;
   const knownIngredients = (offByBarcode && offByBarcode.ingredients) || (offByName && offByName.ingredients) || ingredientText || "";
-  const knownName = name || (offByBarcode && offByBarcode.name) || (offByName && offByName.name) || "";
-  if (!knownIngredients && Date.now() - started < 10000) {
-    ai = await aiJudge({ barcode, name: knownName, brand, ingredients: "" });
+  if (!knownIngredients) {
+    ai = await aiPromise;
   }
 
   /* Merge Rakuten product links (barcode match first) with web results. */

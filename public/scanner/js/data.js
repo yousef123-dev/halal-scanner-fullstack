@@ -284,7 +284,7 @@ const INGREDIENT_RULES = [
   },
   {
     key: "cocoa", status: "halal", label: "Cocoa",
-    re: /\bcocoa(\s*(powder|butter|mass))?\b/i,
+    re: /\b(cocoa|cacao|kakao)(\s*(powder|butter|mass|paste|liquor|solids?))?\b/i,
     note: "Plant ingredient, halal."
   },
   {
