@@ -404,14 +404,19 @@ const DEMO_PRODUCTS = {
     ingredients: "Sugar, palm oil, hazelnuts, skimmed milk powder, cocoa, lecithin (soya), vanillin",
     image: ""
   },
-  "7622210449283": {
-    name: "Oreo Original", brand: "Mondelez",
-    ingredients: "Wheat flour, sugar, palm oil, cocoa powder, glucose-fructose syrup, raising agents, salt, emulsifiers (soya lecithin), flavouring",
+  "7622300336738": {
+    name: "Oreo Original", brand: "Oreo / Mondelez",
+    ingredients: "Wheat flour, sugar, palm oil, rapeseed oil, wheat starch, low-fat cocoa, glucose-fructose syrup, raising agents (ammonium carbonates, potassium carbonates, sodium carbonates), salt, emulsifiers (soy lecithins), acidity regulator (sodium hydroxide), flavourings",
     image: ""
   },
-  "5000159484695": {
+  "044000032029": {
+    name: "Oreo Cookies", brand: "Oreo / Nabisco",
+    ingredients: "Unbleached enriched flour (wheat flour, niacin, reduced iron, thiamine mononitrate, riboflavin, folic acid), sugar, palm and/or canola oil, cocoa (processed with alkali), high fructose corn syrup, leavening (baking soda and/or calcium phosphate), salt, soy lecithin, chocolate, artificial flavor",
+    image: ""
+  },
+  "5000159461122": {
     name: "Snickers Bar", brand: "Mars",
-    ingredients: "Sugar, glucose syrup, peanuts, skimmed milk powder, cocoa butter, cocoa mass, palm fat, salt, egg white powder, emulsifier (soya lecithin), milk fat, natural vanilla extract",
+    ingredients: "Milk chocolate (sugar, cocoa butter, chocolate, skim milk, lactose, milkfat, soy lecithin), peanuts, corn syrup, sugar, palm oil, skim milk, lactose, salt, egg whites, artificial flavor",
     image: ""
   },
   "4902777258706": {

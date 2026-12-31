@@ -1485,8 +1485,8 @@ function initDemoChips() {
   const demos = [
     ["5449000000996", "Cola"],
     ["3017620422003", "Nutella"],
-    ["7622210449283", "Oreo"],
-    ["5000159484695", "Snickers"]
+    ["7622300336738", "Oreo"],
+    ["5000159461122", "Snickers"]
   ];
   box.innerHTML = `<span class="chip-label">Try:</span>` + demos.map(([code, label]) =>
     `<button class="chip demo" data-demo="${code}">${label}</button>`).join("");

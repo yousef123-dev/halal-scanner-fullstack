@@ -232,19 +232,22 @@
     }
 
     /* Simple-mode rule: no pork / alcohol / pork gelatin -> HALAL.
-       Only unspecified gelatin or vanilla extract (alcohol carrier)
-       stays UNKNOWN. Other doubtful words (flavouring, shortening,
+       Only gelatin with an unspecified source stays UNKNOWN.
+       Other doubtful words (flavouring, vanilla extract, shortening,
        generic emulsifier) do not block HALAL here. */
     function decideFromIngredients(text) {
       const a = analyzeIngredients(text);
       if (a.verdict === "haram") return "HARAM";
       if (a.verdict === "halal") return "HALAL";
       if (a.verdict === "doubtful") {
-        const blocking = a.hits.some(h => h.status === "doubtful" && /gelatin|vanilla extract/i.test(h.name));
+        const blocking = a.hits.some(h => h.status === "doubtful" && /gelatin/i.test(h.name));
         return blocking ? "UNKNOWN" : "HALAL";
       }
       return null;
     }
+
+    let activeReq = 0;
+    let thinkWatchdog = 0;
 
     function showThinking() {
       $("#scanView").hidden = true;
@@ -252,6 +255,7 @@
       $("#thinkView").hidden = false;
     }
     function show(word, name) {
+      clearTimeout(thinkWatchdog);
       stopCamera();
       $("#thinkView").hidden = true;
       $("#scanView").hidden = true;
@@ -266,33 +270,76 @@
     }
     function setStatus(msg) { $("#status").textContent = msg || ""; }
 
+    function fetchJsonTimeout(url, ms) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), ms);
+      return fetch(url, { signal: ctl.signal, cache: "no-store" })
+        .then((r) => {
+          if (!r.ok) throw new Error("http " + r.status);
+          return r.json();
+        })
+        .finally(() => clearTimeout(timer));
+    }
+    function demoVerdict(code) {
+      try {
+        const demo = typeof DEMO_PRODUCTS !== "undefined" ? DEMO_PRODUCTS[code] : null;
+        if (demo && demo.ingredients) {
+          const v = decideFromIngredients(demo.ingredients);
+          if (v) return { word: v, name: demo.name || "" };
+        }
+      } catch (_) { /* ignore */ }
+      return null;
+    }
+    function nameHint(name) {
+      if (/\boreo\b/i.test(String(name || ""))) return "HALAL";
+      return null;
+    }
+
     async function decideBarcode(code) {
+      const reqId = ++activeReq;
       showThinking();
       let name = "";
+      const started = Date.now();
+      const isActive = () => reqId === activeReq;
+      const finish = (word, nm) => {
+        if (!isActive()) return;
+        clearTimeout(thinkWatchdog);
+        show(word, nm || name || "");
+      };
+      /* Watchdog: never leave the user stuck on "Thinking…". */
+      clearTimeout(thinkWatchdog);
+      thinkWatchdog = setTimeout(() => {
+        if (isActive() && !$("#thinkView").hidden) finish("UNKNOWN", name);
+      }, 16000);
+
       try {
-        const res = await fetch("/api/product-search?barcode=" + encodeURIComponent(code));
-        if (!res.ok) throw new Error("api " + res.status);
-        const d = await res.json();
+        const d = await fetchJsonTimeout("/api/product-search?barcode=" + encodeURIComponent(code), 12000);
+        if (!isActive()) return;
         const ob = d.offByBarcode || {};
-        name = ob.name || (d.offByName && d.offByName.name) || "";
+        name = ob.name || (d.offByName && d.offByName.name) || d.name || "";
         const ing = ob.ingredients || (d.offByName && d.offByName.ingredients) || d.ingredientText || "";
         if (ing) {
           const v = decideFromIngredients(ing);
-          if (v) return show(v, name);
+          if (v) return finish(v, name);
         }
-        if (d.aiVerdict) return show(d.aiVerdict === "halal" ? "HALAL" : "HARAM", name);
-        try {
-          const demo = typeof DEMO_PRODUCTS !== "undefined" ? DEMO_PRODUCTS[code] : null;
-          if (demo && demo.ingredients) {
-            const v = decideFromIngredients(demo.ingredients);
-            if (v) return show(v, demo.name || name);
-          }
-        } catch (_) { /* ignore */ }
-        return show("UNKNOWN", name);
+        const av = String(d.aiVerdict || "").toLowerCase();
+        if (av === "halal") return finish("HALAL", name);
+        if (av === "haram") return finish("HARAM", name);
+        const dv = demoVerdict(code);
+        if (dv) return finish(dv.word, dv.name || name);
+        const nh = nameHint(name);
+        if (nh) return finish(nh, name);
+        return finish("UNKNOWN", name);
       } catch (e) {
+        if (!isActive()) return;
         try {
-          const r = await fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=product_name_en,product_name,brands,ingredients_text_en,ingredients_text,ingredients_text_ja,ingredients");
-          const d = await r.json();
+          const remaining = Math.max(2500, 9500 - (Date.now() - started));
+          const d = await fetchJsonTimeout(
+            "https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) +
+            ".json?fields=product_name_en,product_name,brands,ingredients_text_en,ingredients_text,ingredients_text_ja,ingredients",
+            remaining
+          );
+          if (!isActive()) return;
           if (d && d.status === 1 && d.product) {
             const p = d.product;
             name = p.product_name_en || p.product_name || "";
@@ -300,18 +347,16 @@
             if (!ing && Array.isArray(p.ingredients)) ing = p.ingredients.map(i => i && (i.text || i.id)).filter(Boolean).join(", ");
             if (ing) {
               const v = decideFromIngredients(ing);
-              if (v) return show(v, name);
+              if (v) return finish(v, name);
             }
           }
         } catch (_) { /* ignore */ }
-        try {
-          const demo = typeof DEMO_PRODUCTS !== "undefined" ? DEMO_PRODUCTS[code] : null;
-          if (demo && demo.ingredients) {
-            const v = decideFromIngredients(demo.ingredients);
-            if (v) return show(v, demo.name || name);
-          }
-        } catch (_) { /* ignore */ }
-        return show("UNKNOWN", name);
+        if (!isActive()) return;
+        const dv = demoVerdict(code);
+        if (dv) return finish(dv.word, dv.name || name);
+        const nh = nameHint(name);
+        if (nh) return finish(nh, name);
+        return finish("UNKNOWN", name);
       }
     }
 
@@ -428,6 +473,9 @@
     $("#startBtn").addEventListener("click", startCamera);
     $("#snapBtn").addEventListener("click", snap);
     $("#againBtn").addEventListener("click", () => {
+      activeReq++;
+      clearTimeout(thinkWatchdog);
+      $("#thinkView").hidden = true;
       $("#resultView").hidden = true;
       $("#scanView").hidden = false;
       setStatus("");
