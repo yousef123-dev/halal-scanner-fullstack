@@ -62,7 +62,7 @@ const VERDICT_COPY = {
   unknown: {
     label: "Unknown",
     short: "No ingredients found",
-    desc: "We could not find an ingredient list for this product. Type the ingredients in manually to check them."
+    desc: "I am thinking to see if it is halal. I am searching the web for its ingredients — you can also use the search steps below, or paste the ingredients from the pack."
   }
 };
 
@@ -73,7 +73,7 @@ const PLAIN_FOOD = {
   halal: { emoji: "✅", title: "GOOD TO EAT", sub: "Halal — you can eat it" },
   doubtful: { emoji: "⚠️", title: "CHECK FIRST", sub: "Mashbooh — it may not be halal" },
   haram: { emoji: "🚫", title: "BAD TO EAT", sub: "Haram — do not eat it" },
-  unknown: { emoji: "❓", title: "CAN'T TELL YET", sub: "No ingredients were found" }
+  unknown: { emoji: "❓", title: "CAN'T TELL YET", sub: "I am thinking to see if it is halal…" }
 };
 
 function analyzeIngredients(text) {
@@ -245,7 +245,7 @@ function renderNotFound(code) {
         <div class="vc-head">
           <span class="badge unknown">Not found</span>
           <h3>No product data for ${esc(code)}</h3>
-          <p class="muted">This barcode isn't in the database (or you're offline). Don't worry — the app will search the web for it.</p>
+          <p class="muted">This barcode isn't in the database (or you're offline). 🤔 I am thinking to see if it is halal — searching the web for it now.</p>
         </div>
       </div>
       <p class="vc-summary">You can still check it: use the automatic web search below, open Google / AI search, or paste the ingredient list from the pack.</p>
@@ -369,11 +369,11 @@ function pasteIngredientsHTML(p) {
 
 function fallbackSearchHTML(p) {
   return `
-    <div class="clean-box warn">No ingredient list was available, so this product can't be verified yet. The app is searching the web for it now — you can also tap Google / AI below, or paste the ingredients from the pack.</div>
+    <div class="clean-box warn">🤔 I am thinking to see if it is halal. The backend is searching the web for its ingredients now — you can also tap Google / AI below, or paste the ingredients from the pack.</div>
     <div class="block-title">🔍 Search the web for this product</div>
     ${webSearchButtonsHTML(p)}
     <div id="webSearchSlot" data-barcode="${esc(p.barcode || "")}">
-      <div class="loading-card web-loading"><span class="spinner"></span> Backend (server) searching the web for ingredients…</div>
+      <div class="loading-card web-loading"><span class="spinner"></span> 🤔 I am thinking to see if it is halal…</div>
     </div>
     ${pasteIngredientsHTML(p)}`;
 }
