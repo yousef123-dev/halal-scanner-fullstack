@@ -523,7 +523,6 @@ export default async function handler(req, res) {
     return;
   }
 
-  res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
   const started = Date.now();
 
   try {
@@ -636,6 +635,14 @@ export default async function handler(req, res) {
     }
 
     const results = webResults.slice(0, 6);
+    /* Cache good answers longer; retry missing/transient failures soon. */
+    if (knownIngredients) {
+      res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+    } else if (ai && (ai.verdict === "halal" || ai.verdict === "haram")) {
+      res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
+    } else {
+      res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
+    }
     res.status(200).json({
       ok: true,
       barcode,
@@ -653,6 +660,7 @@ export default async function handler(req, res) {
     });
   } catch (e) {
     /* Never hang the UI: return a valid empty payload so the client can fall back. */
+    res.setHeader("Cache-Control", "no-store");
     res.status(200).json({
       ok: false,
       error: "search failed",
