@@ -71,6 +71,7 @@
     .verdict-word.halal { color: #34d399; }
     .verdict-word.haram { color: #f87171; }
     .verdict-word.unknown { color: #fbbf24; }
+    .verdict-word.doubtful { color: #fb923c; font-size: clamp(48px, 15vw, 100px); }
     #prodName { text-align: center; color: #9cb8ac; margin: 14px 0 0; font-size: 1rem; min-height: 1.3em; }
     #resultView .btn { display: block; width: 100%; margin-top: 34px; }
     footer { text-align: center; margin-top: 26px; }
@@ -145,6 +146,10 @@
     .tone-unknown .verdict-word {
       background-image: linear-gradient(180deg, #fde68a, #fbbf24 55%, #d97706);
       filter: drop-shadow(0 0 26px rgba(251,191,36,.5));
+    }
+    .tone-doubtful .verdict-word {
+      background-image: linear-gradient(180deg, #fed7aa, #fb923c 55%, #ea580c);
+      filter: drop-shadow(0 0 26px rgba(251,146,60,.5));
     }
     .verdict-word.pop { animation: pop .6s cubic-bezier(.2,1.4,.3,1) both; }
     @keyframes pop { 0% { transform: scale(.55); opacity: 0; } 60% { transform: scale(1.07); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
@@ -227,22 +232,23 @@
       if (hits.some(h => h.status === "haram")) verdict = "haram";
       else if (hits.some(h => h.status === "doubtful")) verdict = "doubtful";
       else if (hits.length || hasHalalLabel || looksLikeList) verdict = "halal";
-      if (hasHalalLabel && verdict !== "haram") verdict = "halal";
+      /* The word "halal" in a retrieved page chunk must not erase a
+         doubtful ingredient (e.g. 香料 flavouring in milk tea): that
+         made the same product flip between DOUBTFUL and HALAL
+         depending on which page the ingredients came from. */
       return { verdict, hits };
     }
 
-    /* Simple-mode rule: no pork / alcohol / pork gelatin -> HALAL.
-       Only gelatin with an unspecified source stays UNKNOWN.
-       Other doubtful words (flavouring, vanilla extract, shortening,
-       generic emulsifier) do not block HALAL here. */
+    /* Same verdict as the full app: a doubtful ingredient (unspecified
+       flavouring / 香料, gelatin, E471, vanilla extract, ...) is
+       DOUBTFUL / check first — never HALAL. Simple mode previously
+       upgraded those to HALAL, so e.g. Gogo no Kocha milk tea was
+       HALAL here but DOUBTFUL in the full app / recent scans. */
     function decideFromIngredients(text) {
       const a = analyzeIngredients(text);
       if (a.verdict === "haram") return "HARAM";
       if (a.verdict === "halal") return "HALAL";
-      if (a.verdict === "doubtful") {
-        const blocking = a.hits.some(h => h.status === "doubtful" && /gelatin/i.test(h.name));
-        return blocking ? "UNKNOWN" : "HALAL";
-      }
+      if (a.verdict === "doubtful") return "DOUBTFUL";
       return null;
     }
 
@@ -325,6 +331,7 @@
         const av = String(d.aiVerdict || "").toLowerCase();
         if (av === "halal") return finish("HALAL", name);
         if (av === "haram") return finish("HARAM", name);
+        if (av === "doubtful") return finish("DOUBTFUL", name);
         const dv = demoVerdict(code);
         if (dv) return finish(dv.word, dv.name || name);
         const nh = nameHint(name);

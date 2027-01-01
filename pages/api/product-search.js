@@ -116,16 +116,18 @@ async function offByBarcodeFetch(barcode) {
 }
 
 /* Free AI judge (Pollinations, no API key) — last backend step.
-   Returns { verdict: "halal"|"haram"|"unknown", text } | null. */
+   Returns { verdict: "halal"|"haram"|"doubtful"|"unknown", text } | null. */
 async function aiJudge({ barcode, name, brand, ingredients }) {
   const product = [brand, name].filter(Boolean).join(" ").trim();
   const prompt =
     `You are a halal food checker. Product: "${product || "unknown product"}" barcode ${barcode || "unknown"}. ` +
     `Ingredients: ${ingredients ? String(ingredients).slice(0, 1500) : "(unknown - use your knowledge of this exact product)"}. ` +
-    `Rule: pork, alcohol, or pork gelatin = HARAM. Beef/cow gelatin and fish gelatin = HALAL. ` +
-    `No pork, no alcohol, no pork gelatin = HALAL. ` +
-    `If you truly have no idea what this product is, answer UNKNOWN. Otherwise answer HALAL or HARAM. ` +
-    `Reply with exactly one line: VERDICT: HALAL or VERDICT: HARAM or VERDICT: UNKNOWN, then one short sentence why.`;
+    `Rule: pork, alcohol, carmine, or pork gelatin = HARAM. Beef/cow gelatin and fish gelatin = HALAL. ` +
+    `Unspecified flavouring (including Japanese 香料), unspecified gelatin, vanilla extract, ` +
+    `mono/diglycerides (E471), glycerol, rennet, shortening, or other doubtful-source additives = DOUBTFUL, never HALAL. ` +
+    `Only answer HALAL when no haram and no doubtful ingredient is present. ` +
+    `If you truly have no idea what this product is, answer UNKNOWN. ` +
+    `Reply with exactly one line: VERDICT: HALAL or VERDICT: HARAM or VERDICT: DOUBTFUL or VERDICT: UNKNOWN, then one short sentence why.`;
 
   const parse = (raw) => {
     let txt = String(raw || "");
@@ -135,7 +137,7 @@ async function aiJudge({ barcode, name, brand, ingredients }) {
       if (c) txt = c;
     } catch { /* plain text */ }
     txt = txt.slice(0, 800);
-    const m = txt.match(/VERDICT:\s*(HALAL|HARAM|UNKNOWN)/i);
+    const m = txt.match(/VERDICT:\s*(HALAL|HARAM|DOUBTFUL|UNKNOWN)/i);
     if (!m) return null;
     return { verdict: m[1].toLowerCase(), text: txt.trim() };
   };
@@ -434,26 +436,22 @@ async function extractIngredientsFromPage(url, ms = 4000) {
   }
 }
 
-/* Resolve as soon as any page gives an ingredient list (or all fail). */
-function firstNonEmpty(promises) {
-  return new Promise((resolve) => {
-    let left = promises.length;
-    if (!left) return resolve({ text: "", url: "" });
-    let done = false;
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      resolve(v);
-    };
-    for (const p of promises) {
-      p.then((v) => {
-        if (v && v.text) finish(v);
-        else if (--left === 0) finish({ text: "", url: "" });
-      }).catch(() => {
-        if (--left === 0) finish({ text: "", url: "" });
-      });
-    }
-  });
+/* Pick the most complete ingredient list from the candidate pages.
+   First-page-wins made the verdict depend on network timing: a
+   partial list (e.g. milk tea without its 香料 flavouring) could
+   return HALAL one scan and the full list DOUBTFUL the next.
+   Candidates run in parallel under the same per-page timeout, so
+   waiting for all of them stays inside the existing time budget.
+   Longest list wins; ties keep the higher-ranked candidate. */
+async function mostCompleteIngredients(promises) {
+  const settled = await Promise.allSettled(promises);
+  let best = { text: "", url: "" };
+  for (const s of settled) {
+    if (s.status !== "fulfilled") continue;
+    const v = s.value;
+    if (v && v.text && v.text.length > best.text.length) best = v;
+  }
+  return best;
 }
 
 /* Rakuten (Japan) product pages often list 原材料 (ingredients) and are
@@ -586,7 +584,7 @@ export default async function handler(req, res) {
       for (const r of rakResults) add(r);
       webResults = merged;
 
-      /* ---------- Stage 3: fetch product pages in parallel, first ingredient list wins ---------- */
+      /* ---------- Stage 3: fetch product pages in parallel, most complete list wins ---------- */
       if (Date.now() - started < WEB_BUDGET_MS) {
         const nameToks = normTokens(searchName);
         const brandNorm = norm(searchBrand);
@@ -604,7 +602,7 @@ export default async function handler(req, res) {
 
         if (candidates.length) {
           const ms = Math.max(1500, Math.min(3600, WEB_BUDGET_MS - (Date.now() - started)));
-          const winner = await firstNonEmpty(
+          const winner = await mostCompleteIngredients(
             candidates.map(r =>
               extractIngredientsFromPage(r.url, ms)
                 .then(text => ({ text, url: r.url }))
@@ -638,7 +636,7 @@ export default async function handler(req, res) {
     /* Cache good answers longer; retry missing/transient failures soon. */
     if (knownIngredients) {
       res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
-    } else if (ai && (ai.verdict === "halal" || ai.verdict === "haram")) {
+    } else if (ai && (ai.verdict === "halal" || ai.verdict === "haram" || ai.verdict === "doubtful")) {
       res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
     } else {
       res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
