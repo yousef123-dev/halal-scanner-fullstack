@@ -116,7 +116,10 @@ function analyzeIngredients(text) {
   if (hits.some(h => h.status === "haram")) verdict = "haram";
   else if (hits.some(h => h.status === "doubtful")) verdict = "doubtful";
   else if (hits.length || hasHalalLabel || looksLikeList) verdict = "halal";
-  if (hasHalalLabel && verdict !== "haram") verdict = "halal";
+  /* The word "halal" in a retrieved page chunk must not erase a
+     doubtful ingredient (e.g. 香料 flavouring in milk tea): that made
+     the same product flip between DOUBTFUL and HALAL depending on
+     which page the ingredients came from. Same rule as simple mode. */
 
   hits.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]);
   return { verdict, hits, hasHalalLabel, text: src };
